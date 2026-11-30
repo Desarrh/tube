@@ -170,7 +170,7 @@ Les messages vers l'UI passent par un canal `mpsc` (`Msg`), suivi d'un `request_
 - polices bold (titres des cartes), emoji et symbol activées ;
 - en plein écran et en mini-lecteur, l'interface passe en superposition sombre (noir à 70–75 %) sur la vidéo ;
 - en pause, image en noir et blanc assombrie ;
-- mode cinéma : la vidéo garde sa place exacte et les bandes noires reprennent, en dégradé, les couleurs de ses bords.
+- mode cinéma : la vidéo garde sa place exacte ; ses ~10 colonnes de pixels de bord (96 bandes par côté) sont relues à chaque rafraîchissement (~40 fois par seconde, sans lissage dans le temps) et prolongées jusqu'au bord de l'écran, de plus en plus floues.
 
 **Logo.**
 - `assets/make_icon.py` : carré arrondi en dégradé violet `#7C5CFF` vers bleu `#2884FF`, écran blanc, triangle de lecture, voyant corail `#FF7060`.

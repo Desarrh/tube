@@ -1401,83 +1401,77 @@ impl App {
     /// Mode cinéma : dégradés dans les bandes noires, des couleurs du bord de l'image vers le noir.
     fn draw_ambient(&mut self, ui: &mut Ui, full: Rect, vr: Rect) {
         let vertical = full.width() - vr.width() > full.height() - vr.height();
-        let bands = 24;
-        // relevé 4 fois par seconde, lissé dans le temps (pas de clignotement)
-        let due = self.ambient.as_ref().is_none_or(|a| a.2.elapsed() > Duration::from_millis(240));
+        // bords de l'image relus à chaque rafraîchissement (~40 fois par seconde), sans lissage
+        // dans le temps : la lueur suit l'image sans retard. Seules deux bandes de 10 px de large
+        // sont lues sur l'image affichée (pas de copie de l'image entière).
+        let bands = 96;
+        let frame = Duration::from_millis(25);
+        let due = self.ambient.as_ref().is_none_or(|a| a.2.elapsed() >= frame);
         let paused = self.watch.as_ref().and_then(|w| w.player.as_ref()).is_none_or(|p| !p.wants_play());
         if due && self.still.is_none() {
             if let Some((l, r)) = self.vidwin.as_ref().and_then(|v| v.edge_colors(vertical, bands)) {
-                let mix = |old: &mut Vec<[f32; 3]>, new: Vec<[f32; 3]>| {
-                    if old.len() != new.len() {
-                        *old = new;
-                    } else {
-                        for (o, n) in old.iter_mut().zip(new) {
-                            for k in 0..3 {
-                                o[k] = o[k] * 0.55 + n[k] * 0.45;
-                            }
-                        }
-                    }
-                };
-                match self.ambient.as_mut() {
-                    Some(a) => {
-                        mix(&mut a.0, l);
-                        mix(&mut a.1, r);
-                        a.2 = Instant::now();
-                    }
-                    None => self.ambient = Some((l, r, Instant::now())),
-                }
+                self.ambient = Some((l, r, Instant::now()));
             }
         }
         if !paused {
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
+            ui.ctx().request_repaint_after(frame);
         }
         let Some((l, r, _)) = &self.ambient else { return };
-        // lissage le long du bord (moyenne avec les voisines)
-        let smooth = |v: &Vec<[f32; 3]>| -> Vec<[f32; 3]> {
-            (0..v.len())
+        // flou le long du bord, de plus en plus large en s'éloignant de l'image (boîte glissante
+        // sur les 96 valeurs : quasi gratuit) ; la couleur s'éteint doucement vers le bord de l'écran
+        let blur = |v: &Vec<[f32; 3]>, rad: usize| -> Vec<[f32; 3]> {
+            let n = v.len();
+            (0..n)
                 .map(|i| {
-                    let a = v[i.saturating_sub(1)];
-                    let b = v[i];
-                    let c = v[(i + 1).min(v.len() - 1)];
-                    [(a[0] + 2.0 * b[0] + c[0]) / 4.0, (a[1] + 2.0 * b[1] + c[1]) / 4.0, (a[2] + 2.0 * b[2] + c[2]) / 4.0]
+                    let (a, z) = (i.saturating_sub(rad), (i + rad).min(n - 1));
+                    let mut acc = [0f32; 3];
+                    for c in &v[a..=z] {
+                        for k in 0..3 {
+                            acc[k] += c[k];
+                        }
+                    }
+                    let m = (z - a + 1) as f32;
+                    [acc[0] / m, acc[1] / m, acc[2] / m]
                 })
                 .collect()
         };
-        let (l, r) = (smooth(l), smooth(r));
+        // colonnes : bord de l'image → bord de l'écran (position relative, rayon du flou, intensité)
+        let steps: [(f32, usize, f32); 5] = [(0.0, 0, 1.0), (0.12, 1, 0.92), (0.35, 4, 0.75), (0.65, 10, 0.5), (1.0, 20, 0.28)];
         let dim = if paused { 0.35 } else { 1.0 };
         let col = |c: [f32; 3], f: f32| Color32::from_rgb((c[0] * f * dim) as u8, (c[1] * f * dim) as u8, (c[2] * f * dim) as u8);
         let mut mesh = egui::Mesh::default();
-        // grille : une ligne de sommets par bande ; trois colonnes (bord de l'image, milieu, bord de l'écran)
-        let falloff = [0.85f32, 0.38, 0.06];
-        let mut quad_grid = |cols: &Vec<[f32; 3]>, pos: &dyn Fn(usize, f32) -> egui::Pos2| {
+        let mut grid = |cols: &Vec<[f32; 3]>, pos: &dyn Fn(usize, f32) -> egui::Pos2| {
             let n = cols.len();
+            if n == 0 {
+                return;
+            }
+            let layers: Vec<Vec<[f32; 3]>> = steps.iter().map(|s| blur(cols, s.1)).collect();
+            let m = steps.len() as u32;
             let base = mesh.vertices.len() as u32;
             for i in 0..=n {
-                let c = cols[i.min(n - 1)];
-                let c = if i > 0 && i < n { let p = cols[i - 1]; [(p[0] + c[0]) / 2.0, (p[1] + c[1]) / 2.0, (p[2] + c[2]) / 2.0] } else { c };
-                for (k, f) in falloff.iter().enumerate() {
-                    mesh.colored_vertex(pos(i, k as f32 / 2.0), col(c, *f));
+                for (k, s) in steps.iter().enumerate() {
+                    mesh.colored_vertex(pos(i, s.0), col(layers[k][i.min(n - 1)], s.2));
                 }
             }
             for i in 0..n as u32 {
-                for k in 0..2u32 {
-                    let a = base + i * 3 + k;
-                    mesh.add_triangle(a, a + 1, a + 3);
-                    mesh.add_triangle(a + 1, a + 4, a + 3);
+                for k in 0..m - 1 {
+                    let a = base + i * m + k;
+                    mesh.add_triangle(a, a + 1, a + m);
+                    mesh.add_triangle(a + 1, a + m + 1, a + m);
                 }
             }
         };
         let nb = l.len().max(1) as f32;
         if vertical {
             let lw = vr.left() - full.left();
-            quad_grid(&l, &|i, t| pos2(vr.left() - lw * t, full.top() + full.height() * i as f32 / nb));
+            grid(l, &|i, t| pos2(vr.left() - lw * t, vr.top() + vr.height() * i as f32 / nb));
             let rw = full.right() - vr.right();
-            quad_grid(&r, &|i, t| pos2(vr.right() + rw * t, full.top() + full.height() * i as f32 / nb));
+            grid(r, &|i, t| pos2(vr.right() + rw * t, vr.top() + vr.height() * i as f32 / nb));
         } else {
             let th = vr.top() - full.top();
-            quad_grid(&l, &|i, t| pos2(full.left() + full.width() * i as f32 / nb, vr.top() - th * t));
+            grid(l, &|i, t| pos2(vr.left() + vr.width() * i as f32 / nb, vr.top() - th * t));
             let bh = full.bottom() - vr.bottom();
-            quad_grid(&r, &|i, t| pos2(full.left() + full.width() * i as f32 / nb, vr.bottom() + bh * t));
+            grid(r, &|i, t| pos2(vr.left() + vr.width() * i as f32 / nb, vr.bottom() + bh * t));
         }
         ui.painter().add(mesh);
     }
