@@ -3,7 +3,7 @@ name = "tube"
 version = "0.2.0"
 edition = "2024"
 description = "Client YouTube natif et léger pour Windows"
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "tube"

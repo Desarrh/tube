@@ -143,3 +143,7 @@ Build from source: `cargo build --release`, which produces `target\release\tube.
 Opera shortcut backups go to `sauvegarde-raccourcis-opera` (next to the project when run from a build, otherwise in `%LOCALAPPDATA%\Tube`).
 
 Diagnostics: `TUBE_LOG_EVENTS=1`, `TUBE_LOG_READS=1`, `TUBE_LOG_PAINT=1`, `TUBE_CAPTURE` / `TUBE_CAPTURE_AFTER`, `TUBE_DUMP_URL`. Isolated test mode: `TUBE_TEST=1`, `TUBE_SCRIPT` / `TUBE_QUIT_AFTER` for scripted UI tests (see `src/main.rs`): invisible window, muted, separate data in `%TEMP%	ube-test`.
+
+## License
+
+GPL-3.0-or-later — see [LICENSE](LICENSE).
