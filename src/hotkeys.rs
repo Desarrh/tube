@@ -34,6 +34,12 @@ pub const LIST: [(Hk, VIRTUAL_KEY, &str); 8] = [
     (Hk::Mute, VK_N, "Win+Alt+N : couper le son"),
 ];
 
+/// Ligne de `LIST` dans la langue affichée : (touches, action).
+pub fn shown(label: &'static str) -> (String, &'static str) {
+    let (k, a) = label.split_once(" : ").unwrap_or((label, ""));
+    (socle::i18n::keys(k), socle::i18n::tr(a))
+}
+
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static SEND: OnceLock<Box<dyn Fn(Hk) + Send + Sync>> = OnceLock::new();
 

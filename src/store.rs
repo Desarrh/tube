@@ -122,6 +122,8 @@ impl Quality {
 #[serde(default)]
 pub struct Settings {
     pub dark: bool,
+    /// langue de l'interface ("" = celle de Windows)
+    pub langue: String,
     pub volume: f64,
     pub muted: bool,
     pub quality: Quality,
@@ -163,6 +165,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             dark: true,
+            langue: String::new(),
             volume: 0.8,
             muted: false,
             quality: Quality::Max,

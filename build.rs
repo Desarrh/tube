@@ -8,12 +8,12 @@ fn main() {
             .set("FileDescription", "Tube")
             .set("FileVersion", env!("CARGO_PKG_VERSION"))
             .set("ProductVersion", env!("CARGO_PKG_VERSION"))
-            .set("Comments", "Client YouTube natif et léger")
+            .set("Comments", "Lightweight native YouTube client")
             .set("ProductName", "Tube")
             .set("InternalName", "tube")
             .set("OriginalFilename", "Tube.exe")
             .set("CompanyName", "Tube")
-            .set("LegalCopyright", "Usage personnel");
+            .set("LegalCopyright", "GPL-3.0-or-later");
         if let Err(e) = res.compile() {
             println!("cargo:warning=icône non intégrée : {e}");
         }

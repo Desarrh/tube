@@ -229,7 +229,7 @@ impl Player {
                         Ok(er) => (er.GetErrorCode(), er.GetExtendedErrorCode().err().map(|h| h.code().0).unwrap_or(0)),
                         Err(_) => (0, 0),
                     };
-                    self.error = Some(format!("lecture impossible (code {code}, {hr:#010x})"));
+                    self.error = Some(socle::tr!("lecture impossible (code {code}, {hr})", code = code, hr = format!("{hr:#010x}")));
                 } else if e == MF_MEDIA_ENGINE_EVENT_ENDED.0 {
                     self.ended = true;
                 } else if e == MF_MEDIA_ENGINE_EVENT_WAITING.0 || e == MF_MEDIA_ENGINE_EVENT_SEEKING.0 {

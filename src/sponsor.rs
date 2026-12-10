@@ -10,7 +10,7 @@ pub struct Seg {
 }
 
 pub fn label(cat: &str) -> &'static str {
-    match cat {
+    socle::i18n::tr(match cat {
         "sponsor" => "sponsor",
         "selfpromo" => "autopromo",
         "interaction" => "rappel d'abonnement",
@@ -20,7 +20,7 @@ pub fn label(cat: &str) -> &'static str {
         "filler" => "digression",
         "music_offtopic" => "passage hors musique",
         _ => "segment",
-    }
+    })
 }
 
 pub const CATEGORIES: [&str; 8] = ["sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"];

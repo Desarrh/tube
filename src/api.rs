@@ -327,14 +327,14 @@ impl Api {
     }
 
     pub fn post(&self, endpoint: &str, mut body: Value) -> Result<Value, String> {
-        body["context"] = json!({"client": {"clientName": "WEB", "clientVersion": CLIENT_VERSION, "hl": "fr", "gl": "FR", "timeZone": "Europe/Paris"}});
+        body["context"] = json!({"client": {"clientName": "WEB", "clientVersion": CLIENT_VERSION, "hl": socle::i18n::current(), "gl": if socle::i18n::current() == "fr" { "FR" } else { "US" }, "timeZone": "Europe/Paris"}});
         let url = format!("{ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false");
-        let mut resp = self.headers(self.agent.post(&url)).send(body.to_string()).map_err(|e| format!("réseau : {e}"))?;
+        let mut resp = self.headers(self.agent.post(&url)).send(body.to_string()).map_err(|e| socle::tr!("réseau : {e}", e = e))?;
         self.absorb(&resp);
         let status = resp.status().as_u16();
         let s = resp.body_mut().with_config().limit(64 << 20).read_to_string().map_err(|e| e.to_string())?;
         if status >= 400 {
-            return Err(format!("YouTube a répondu {status}"));
+            return Err(socle::tr!("YouTube a répondu {status}", status = status));
         }
         serde_json::from_str(&s).map_err(|e| e.to_string())
     }
@@ -357,12 +357,12 @@ impl Api {
     /// « Pas intéressé » / « Ne pas recommander la chaîne » (jeton du menu de la carte).
     pub fn send_feedback(&self, token: &str) -> Result<(), String> {
         let v = self.post("feedback", json!({"feedbackTokens": [token], "isFeedbackTokenUnencrypted": false, "shouldMerge": false}))?;
-        if v["feedbackResponses"][0]["isProcessed"].as_bool() == Some(true) { Ok(()) } else { Err("non pris en compte".into()) }
+        if v["feedbackResponses"][0]["isProcessed"].as_bool() == Some(true) { Ok(()) } else { Err(socle::tr!("non pris en compte").into()) }
     }
     /// Ajoute une vidéo à « À regarder plus tard ».
     pub fn watch_later(&self, video_id: &str) -> Result<(), String> {
         let v = self.post("browse/edit_playlist", json!({"playlistId": "WL", "actions": [{"addedVideoId": video_id, "action": "ACTION_ADD_VIDEO"}]}))?;
-        if v["status"].as_str() == Some("STATUS_SUCCEEDED") { Ok(()) } else { Err(format!("réponse inattendue : {}", v["status"])) }
+        if v["status"].as_str() == Some("STATUS_SUCCEEDED") { Ok(()) } else { Err(socle::tr!("réponse inattendue : {s}", s = v["status"])) }
     }
     pub fn search(&self, q: &str) -> Result<Page, String> {
         self.post("search", json!({"query": q})).map(|v| parse(&v))

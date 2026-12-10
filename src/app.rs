@@ -7,6 +7,7 @@ use crate::store::{Quality, Settings};
 use crate::vidwin::VideoWindow;
 use crate::worker::Worker;
 use serde_json::Value;
+use socle::tr;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -320,6 +321,15 @@ pub struct App {
     warmed: Option<String>,
 }
 
+/// Erreurs venues du worker (ou de l'import des cookies) : gardées en français dans le code,
+/// qui les reconnaît telles quelles, et traduites seulement à l'affichage.
+fn worker_error(e: &str) -> String {
+    if let Some(rest) = e.strip_prefix("Ce direct n'a pas encore commencé (début dans ") {
+        return tr!("Ce direct n'a pas encore commencé (début dans {t}).", t = rest.trim_end_matches(")."));
+    }
+    socle::i18n::tr(e).to_string()
+}
+
 fn cookies_age() -> u64 {
     std::fs::metadata(crate::store::cookies_path())
         .and_then(|m| m.modified())
@@ -551,7 +561,7 @@ impl App {
             extracting: HashSet::new(),
             extracting_prio: HashMap::new(),
             hover: None,
-            setup: if crate::worker::ready() { Setup::Done } else { Setup::Running("Préparation…".into()) },
+            setup: if crate::worker::ready() { Setup::Done } else { Setup::Running(tr!("Préparation…").into()) },
             login: if logged { Login::Ok } else { Login::Need },
             login_msg: None,
             reimported: None,
@@ -698,14 +708,20 @@ impl App {
             let added = r.iter().filter(|l| l.contains("ajouté")).count();
             let err = r.iter().any(|l| l.contains("erreur") || l.starts_with("clé Run"));
             let _ = tx.send(Msg::Toast(if err {
-                "Opera : une modification a échoué (voir tube.log)".to_string()
+                tr!("Opera : une modification a échoué (voir tube.log)").to_string()
             } else if added > 0 {
-                format!("Opera : verrou des cookies réduit sur {added} lancement(s), effet au prochain démarrage d'Opera")
+                tr!("Opera : verrou des cookies réduit sur {n} lancement, effet au prochain démarrage d'Opera|Opera : verrou des cookies réduit sur {n} lancements, effet au prochain démarrage d'Opera", n = added)
             } else {
-                "Opera : réglage déjà en place".into()
+                tr!("Opera : réglage déjà en place").into()
             }));
             ctx.request_repaint();
         });
+    }
+
+    /// Langue changée : les pages YouTube (titres, vues, dates) sont redemandées dans la nouvelle.
+    pub fn language_changed(&mut self) {
+        self.feeds.clear();
+        self.s.save_bg();
     }
 
     pub fn toast(&mut self, t: impl Into<String>) {
@@ -741,7 +757,7 @@ impl App {
                 let rx = worker.send(serde_json::json!({"cmd": "import", "browser": browser, "src": tmp.to_string_lossy(), "out": crate::store::cookies_path().to_string_lossy()}));
                 let res = rx.recv().map_err(|e| e.to_string()).and_then(|r| r);
                 let _ = std::fs::remove_dir_all(&tmp);
-                res.map(|v| format!("{} cookies importés{}", v["count"], if note.is_empty() { String::new() } else { format!(" ({note})") }))
+                res.map(|v| format!("{}{}", tr!("{n} cookie importé|{n} cookies importés", n = v["count"]), if note.is_empty() { String::new() } else { format!(" ({note})") }))
             });
             let _ = std::fs::remove_dir_all(&tmp);
             BUSY.store(false, Ordering::SeqCst);
@@ -798,7 +814,7 @@ impl App {
         if activate {
             self.switch_tab(self.tabs.len() - 1);
         } else {
-            self.toast("Ouvert dans un nouvel onglet");
+            self.toast(tr!("Ouvert dans un nouvel onglet"));
         }
     }
 
@@ -944,7 +960,7 @@ impl App {
         let t = w.player.as_ref().map(|p| p.time()).unwrap_or(0.0) as u64;
         let url = if t > 0 { format!("https://youtu.be/{}?t={t}", w.item.id) } else { format!("https://youtu.be/{}", w.item.id) };
         self.ctx.copy_text(url);
-        self.toast(format!("Lien copié (à {})", fmt_time(t as f64)));
+        self.toast(tr!("Lien copié (à {t})", t = fmt_time(t as f64)));
     }
 
     /// , / . : image précédente / suivante (met en pause).
@@ -963,19 +979,19 @@ impl App {
     pub fn tab_title(&self, i: usize) -> String {
         let view = if i == self.tab { &self.view } else { &self.tabs[i].view };
         match view {
-            View::Home => "Accueil".into(),
-            View::Subs => "Abonnements".into(),
-            View::Later => "À regarder plus tard".into(),
-            View::Playlists => "Playlists".into(),
-            View::History => "Historique".into(),
-            View::Search(q) => format!("« {q} »"),
+            View::Home => tr!("Accueil").into(),
+            View::Subs => tr!("Abonnements").into(),
+            View::Later => tr!("À regarder plus tard").into(),
+            View::Playlists => tr!("Playlists").into(),
+            View::History => tr!("Historique").into(),
+            View::Search(q) => tr!("« {q} »", q = q),
             View::Playlist(_, t) => t.clone(),
             View::Channel(_, n) => n.clone(),
-            View::Settings => "Réglages".into(),
+            View::Settings => tr!("Réglages").into(),
             View::Watch => {
                 let v = self.tabs[i].video.as_ref();
                 let live = self.watch.as_ref().filter(|w| v.is_some_and(|v| v.id == w.item.id)).map(|w| w.item.title.clone());
-                live.or_else(|| v.map(|v| v.title.clone())).filter(|t| !t.is_empty()).unwrap_or_else(|| "Vidéo".into())
+                live.or_else(|| v.map(|v| v.title.clone())).filter(|t| !t.is_empty()).unwrap_or_else(|| tr!("Vidéo").into())
             }
         }
     }
@@ -1002,7 +1018,7 @@ impl App {
         }
         let id = it.id.clone();
         self.extract(&id);
-        self.toast(if next { "Lue juste après la vidéo en cours" } else { "Ajoutée à la file d'attente" });
+        self.toast(if next { tr!("Lue juste après la vidéo en cours") } else { tr!("Ajoutée à la file d'attente") });
     }
 
     /// Argument de ligne de commande ou d'une 2ᵉ instance : lien YouTube → lecture, sinon
@@ -1050,8 +1066,8 @@ impl App {
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
             let m = match api.send_feedback(&tok) {
-                Ok(()) => if channel { "Cette chaîne ne vous sera plus recommandée".to_string() } else { "Vidéo masquée · YouTube en tiendra compte".to_string() },
-                Err(e) => format!("Retour non envoyé : {e}"),
+                Ok(()) => if channel { tr!("Cette chaîne ne vous sera plus recommandée").to_string() } else { tr!("Vidéo masquée · YouTube en tiendra compte").to_string() },
+                Err(e) => tr!("Retour non envoyé : {e}", e = e),
             };
             let _ = tx.send(Msg::Toast(m));
             ctx.request_repaint();
@@ -1066,8 +1082,8 @@ impl App {
         self.feeds.remove("VLWL");
         std::thread::spawn(move || {
             let m = match api.watch_later(&id) {
-                Ok(()) => "Ajoutée à « À regarder plus tard »".to_string(),
-                Err(e) => format!("Échec de l'ajout : {e}"),
+                Ok(()) => tr!("Ajoutée à « À regarder plus tard »").to_string(),
+                Err(e) => tr!("Échec de l'ajout : {e}", e = e),
             };
             let _ = tx.send(Msg::Toast(m));
             ctx.request_repaint();
@@ -1404,7 +1420,7 @@ impl App {
         }
         let (v, a) = if w.audio_only && !is_live && a.is_some() { (a.clone(), None) } else { (v, a) };
         let Some(v) = v else {
-            w.error = Some("Aucun flux lisible pour cette vidéo.".into());
+            w.error = Some(tr!("Aucun flux lisible pour cette vidéo.").into());
             return;
         };
         // reprise : position locale, sinon progression YouTube (vue sur un autre appareil)
@@ -1435,7 +1451,7 @@ impl App {
         // audio seul : le flux son est ouvert comme « vidéo », il reste la piste audio courante
         w.audio_fmt = if w.audio_only && a.is_none() { Some(v.clone()) } else { a };
         let Some(vw) = &self.vidwin else {
-            w.error = Some("fenêtre vidéo indisponible".into());
+            w.error = Some(tr!("fenêtre vidéo indisponible").into());
             return;
         };
         // test : toujours muet
@@ -1459,10 +1475,10 @@ impl App {
                 w.error = None;
                 self.output_dirty = true;
             }
-            Err(e) => w.error = Some(format!("Media Foundation : {e}")),
+            Err(e) => w.error = Some(tr!("Media Foundation : {e}", e = e)),
         }
         if let Some(r) = w.resume_from.take() {
-            self.toast(format!("Reprise à {} · touche Début pour recommencer", fmt_time(r)));
+            self.toast(tr!("Reprise à {t} · touche Début pour recommencer", t = fmt_time(r)));
         }
         // sous-titres : la langue choisie la dernière fois, si la vidéo la propose
         if self.watch.as_ref().is_some_and(|w| w.sub_sel.is_none()) {
@@ -1551,7 +1567,7 @@ impl App {
         self.sugg_q = q.clone();
         let (api, tx, ctx) = (self.api.clone(), self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
-            let url = format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=fr&oe=utf-8&ie=utf-8&q={}", crate::api::urlenc(&q));
+            let url = format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl={}&oe=utf-8&ie=utf-8&q={}", socle::i18n::current(), crate::api::urlenc(&q));
             let list = api.get_json(&url).ok().and_then(|v| v[1].as_array().cloned()).unwrap_or_default().iter().filter_map(|x| x.as_str().map(|s| s.to_string())).take(8).collect();
             let _ = tx.send(Msg::Suggest(q, list));
             ctx.request_repaint();
@@ -1575,13 +1591,13 @@ impl App {
             // moments forts : on saute 3 s avant le pic, pour voir arriver le passage
             let target = if dir < 0 { starts.iter().rev().find(|s| **s < t - 5.0).copied() } else { starts.iter().find(|s| **s > t + 4.0).copied() };
             let Some(target) = target else {
-                self.toast(if dir < 0 { "Pas de moment fort avant" } else { "Pas d'autre moment fort" });
+                self.toast(if dir < 0 { tr!("Pas de moment fort avant") } else { tr!("Pas d'autre moment fort") });
                 return;
             };
             let n = starts.iter().position(|s| *s == target).unwrap_or(0) + 1;
             let total = starts.len();
             self.seek_to((target - 3.0).max(0.0));
-            self.toast(format!("Moment fort {n}/{total} (les plus revus)"));
+            self.toast(tr!("Moment fort {i}/{total} (les plus revus)", i = n, total = total));
             return;
         }
         let target = if dir < 0 {
@@ -1605,11 +1621,11 @@ impl App {
         let Some(w) = self.watch.as_ref() else { return };
         if w.sub_sel.is_some() {
             self.load_subs(None, true);
-            self.toast("Sous-titres désactivés");
+            self.toast(tr!("Sous-titres désactivés"));
             return;
         }
         let subs = w.info.as_ref().and_then(|i| i["subs"].as_array().cloned()).unwrap_or_default();
-        let want = self.s.subs_lang.clone().unwrap_or_else(|| "fr".into());
+        let want = self.s.subs_lang.clone().unwrap_or_else(|| socle::i18n::current().into());
         let i = subs
             .iter()
             .position(|s| s["lang"].as_str().is_some_and(|l| l.split('-').next() == want.split('-').next()))
@@ -1618,9 +1634,9 @@ impl App {
             Some(i) => {
                 let name = subs[i]["name"].as_str().unwrap_or("").to_string();
                 self.load_subs(Some(i), true);
-                self.toast(format!("Sous-titres : {name}"));
+                self.toast(tr!("Sous-titres : {name}", name = name));
             }
-            None => self.toast("Pas de sous-titres pour cette vidéo"),
+            None => self.toast(tr!("Pas de sous-titres pour cette vidéo")),
         }
     }
 
@@ -1652,7 +1668,7 @@ impl App {
     pub fn screenshot(&mut self) {
         let Some(w) = &self.watch else { return };
         let Some(img) = self.vidwin.as_ref().and_then(|v| v.snapshot(8192)) else {
-            self.toast("Capture impossible (vidéo non affichée)");
+            self.toast(tr!("Capture impossible (vidéo non affichée)"));
             return;
         };
         let t = w.player.as_ref().map(|p| p.time()).unwrap_or(0.0);
@@ -1662,17 +1678,17 @@ impl App {
         let path = dir.join(format!("{} {}.png", name.trim(), fmt_time(t).replace(':', "-")));
         let rgba: Vec<u8> = img.pixels.iter().flat_map(|p| [p.r(), p.g(), p.b(), 255]).collect();
         match image::save_buffer(&path, &rgba, img.size[0] as u32, img.size[1] as u32, image::ColorType::Rgba8) {
-            Ok(()) => self.toast(format!("Capture enregistrée : {}", path.display())),
-            Err(e) => self.toast(format!("Capture impossible : {e}")),
+            Ok(()) => self.toast(tr!("Capture enregistrée : {p}", p = path.display())),
+            Err(e) => self.toast(tr!("Capture impossible : {e}", e = e)),
         }
     }
 
     pub fn set_sleep(&mut self, s: Option<Sleep>) {
         self.sleep = s;
         self.toast(match s {
-            None => "Minuterie désactivée".to_string(),
-            Some(Sleep::EndOfVideo) => "Pause à la fin de cette vidéo".to_string(),
-            Some(Sleep::At(t)) => format!("Pause dans {} min", (t.saturating_duration_since(Instant::now()).as_secs() + 30) / 60),
+            None => tr!("Minuterie désactivée").to_string(),
+            Some(Sleep::EndOfVideo) => tr!("Pause à la fin de cette vidéo").to_string(),
+            Some(Sleep::At(t)) => tr!("Pause dans {m} min", m = (t.saturating_duration_since(Instant::now()).as_secs() + 30) / 60),
         });
     }
 
@@ -1801,7 +1817,7 @@ impl App {
         if let Some(p) = self.player() {
             p.set_volume(v);
         }
-        self.toast(format!("Volume {:.0} %", v * 100.0));
+        self.toast(tr!("Volume {v} %", v = format!("{:.0}", v * 100.0)));
     }
 
     pub fn toggle_mute(&mut self) {
@@ -1810,7 +1826,7 @@ impl App {
         if let Some(p) = self.player() {
             p.set_volume(v);
         }
-        self.toast(if self.s.muted { "Son coupé" } else { "Son rétabli" });
+        self.toast(if self.s.muted { tr!("Son coupé") } else { tr!("Son rétabli") });
     }
 
     pub fn set_speed(&mut self, r: f64) {
@@ -1824,7 +1840,7 @@ impl App {
         if let Some(p) = self.player() {
             p.set_rate(r);
         }
-        self.toast(format!("Vitesse ×{r}"));
+        self.toast(tr!("Vitesse ×{r}", r = r));
     }
 
     pub fn toggle_mini(&mut self) {
@@ -2056,7 +2072,7 @@ impl App {
                             let lbl = crate::sponsor::label(&s.category);
                             let end = s.end;
                             p.seek(end);
-                            self.toast = Some((format!("Passage « {lbl} » ignoré · Ctrl+Z pour revenir"), Instant::now()));
+                            self.toast = Some((tr!("Passage « {lbl} » ignoré · Ctrl+Z pour revenir", lbl = lbl), Instant::now()));
                             break;
                         }
                     }
@@ -2096,7 +2112,7 @@ impl App {
                 if let Some(info) = w.info.clone() {
                     self.start(info);
                 }
-                self.toast(format!("Connexion lente : qualité réduite à {h}p (⚙ pour choisir)"));
+                self.toast(tr!("Connexion lente : qualité réduite à {h}p (⚙ pour choisir)", h = h));
             }
         }
         if let Some(t) = err_recover {
@@ -2164,7 +2180,7 @@ impl App {
                         p.toggle();
                     }
                 }
-                self.toast("Minuterie : lecture mise en pause");
+                self.toast(tr!("Minuterie : lecture mise en pause"));
             }
         }
         if ended && self.loop_on {
@@ -2181,7 +2197,7 @@ impl App {
                 p.ended = false;
                 p.pause();
             }
-            self.toast("Minuterie : fin de la vidéo, lecture arrêtée");
+            self.toast(tr!("Minuterie : fin de la vidéo, lecture arrêtée"));
             ended = false;
         }
         if ended {
@@ -2207,7 +2223,7 @@ impl App {
             self.s.save_bg();
         }
         if let Some(e) = crate::store::take_save_error() {
-            self.toast(format!("Réglages non enregistrés : {e}"));
+            self.toast(tr!("Réglages non enregistrés : {e}", e = e));
         }
         if let Some((_, t)) = &self.toast {
             let left = Duration::from_millis(3200).saturating_sub(t.elapsed());
@@ -2297,9 +2313,9 @@ impl App {
                         if playing_this {
                             // le worker traduit déjà ses erreurs (`human` dans worker.py)
                             let msg = if e.contains("anti-robot") || e.contains("Sign in") {
-                                "YouTube demande une vérification anti-robot. Ouvre youtube.com dans ton navigateur, puis Paramètres › Reconnecter.".to_string()
+                                tr!("YouTube demande une vérification anti-robot. Ouvre youtube.com dans ton navigateur, puis Réglages › Reconnecter.").to_string()
                             } else {
-                                e
+                                worker_error(&e)
                             };
                             if let Some(w) = self.watch.as_mut() {
                                 w.error = Some(msg);
@@ -2360,11 +2376,11 @@ impl App {
                             self.load_feed(&v, false);
                         }
                         if was != Login::Ok || !anon.is_empty() || !quiet {
-                            self.toast(format!("Connecté · {note}"));
+                            self.toast(tr!("Connecté · {note}", note = note));
                         }
                     } else {
                         self.login = Login::Need;
-                        self.login_msg = Some("Aucune session YouTube trouvée dans ce navigateur : connecte-toi à youtube.com dedans, puis réessaie.".into());
+                        self.login_msg = Some(tr!("Aucune session YouTube trouvée dans ce navigateur : connecte-toi à youtube.com dedans, puis réessaie.").into());
                     }
                 }
                 Err(e) => {
@@ -2386,8 +2402,8 @@ impl App {
                     }
                     if !quiet {
                         self.login = if had { Login::Ok } else { Login::Need };
-                        self.login_msg = Some(e.clone());
-                        self.toast(format!("Connexion impossible : {e}"));
+                        self.login_msg = Some(worker_error(&e));
+                        self.toast(tr!("Connexion impossible : {e}", e = worker_error(&e)));
                     }
                 }
             },
@@ -2406,10 +2422,10 @@ impl App {
                 Ok(Some(v)) => {
                     self.worker.restart();
                     self.ytdlp_version = Some(v.clone());
-                    self.toast(format!("yt-dlp mis à jour ({v})"));
+                    self.toast(tr!("yt-dlp mis à jour ({v})", v = v));
                 }
                 Ok(None) => {}
-                Err(e) => self.toast(format!("Mise à jour de yt-dlp impossible : {e}")),
+                Err(e) => self.toast(tr!("Mise à jour de yt-dlp impossible : {e}", e = e)),
             },
             Msg::Suggest(q, list) => {
                 if std::env::var_os("TUBE_SCRIPT").is_some() {
@@ -2423,7 +2439,7 @@ impl App {
             Msg::Subs(id, cues) => {
                 if let Some(w) = self.watch.as_mut().filter(|w| w.item.id == id) {
                     if cues.is_empty() {
-                        self.toast = Some(("Sous-titres indisponibles".into(), Instant::now()));
+                        self.toast = Some((tr!("Sous-titres indisponibles").into(), Instant::now()));
                     }
                     w.cues = cues;
                 }
@@ -2512,7 +2528,7 @@ impl App {
 
     pub fn quality_label_of(&self, w: &Watch) -> String {
         if w.audio_only {
-            return "Audio seul".into();
+            return tr!("Audio seul").into();
         }
         w.video_fmt
             .as_ref()

@@ -28,7 +28,7 @@ fn run(cmd: &mut Command) -> Result<String, String> {
     if o.status.success() {
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&o.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("échec").to_string())
+        Err(String::from_utf8_lossy(&o.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(socle::tr!("échec")).to_string())
     }
 }
 
@@ -41,7 +41,7 @@ pub fn setup(step: &dyn Fn(&str)) -> Result<(), String> {
     let bin = crate::store::bin_dir();
     std::fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
     if !deno().exists() {
-        step("Téléchargement de deno (défis JavaScript de YouTube)…");
+        step(socle::tr!("Téléchargement de deno (défis JavaScript de YouTube)…"));
         let zip = bin.join("deno.zip");
         let url = format!("https://github.com/denoland/deno/releases/download/{DENO_VERSION}/deno-x86_64-pc-windows-msvc.zip");
         run(Command::new("curl.exe").args(["-sSLf", "-o"]).arg(&zip).arg(url))?;
@@ -49,17 +49,17 @@ pub fn setup(step: &dyn Fn(&str)) -> Result<(), String> {
         let got: String = sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
         if got != DENO_SHA256 {
             let _ = std::fs::remove_file(&zip);
-            return Err(format!("deno : empreinte inattendue ({got}), archive refusée"));
+            return Err(socle::tr!("deno : empreinte inattendue ({got}), archive refusée", got = got));
         }
         run(Command::new("tar.exe").arg("-xf").arg(&zip).arg("-C").arg(&bin))?;
         let _ = std::fs::remove_file(zip);
     }
     if !py().exists() {
-        step("Création de l'environnement Python pour yt-dlp…");
+        step(socle::tr!("Création de l'environnement Python pour yt-dlp…"));
         let venv = bin.join("py");
         let ok = run(Command::new("py").args(["-3", "-m", "venv"]).arg(&venv)).or_else(|_| run(Command::new("python").args(["-m", "venv"]).arg(&venv)));
-        ok.map_err(|e| format!("Python 3 introuvable ({e}). Installe Python depuis python.org puis relance Tube."))?;
-        step("Installation de yt-dlp…");
+        ok.map_err(|e| socle::tr!("Python 3 introuvable ({e}). Installe Python depuis python.org puis relance Tube.", e = e))?;
+        step(socle::tr!("Installation de yt-dlp…"));
         run(Command::new(py()).args(["-m", "pip", "install", "-q", "--disable-pip-version-check", "yt-dlp[default]"]))?;
     }
     Ok(())

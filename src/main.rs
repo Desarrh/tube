@@ -607,6 +607,7 @@ impl ApplicationHandler<UserEvent> for Runner {
             return;
         }
         let s = store::Settings::load();
+        socle::i18n::init(&[("en", include_str!("../lang/en.txt"))], &s.langue);
         let (mut w, mut h) = s.window.unwrap_or((1480.0, 900.0));
         // jamais plus grand que l'écran (taille enregistrée aberrante, écran changé…)
         if let Some(m) = el.primary_monitor() {
@@ -663,7 +664,7 @@ impl ApplicationHandler<UserEvent> for Runner {
             app.open_arg(&arg);
         }
         if let Some(c) = socle::crash::pending("Tube") {
-            app.toast(format!("Tube s'était arrêté : {c}"));
+            app.toast(socle::tr!("Tube s'était arrêté : {c}", c = c));
         }
         self.app = Some(app);
         window.request_redraw();
@@ -889,4 +890,31 @@ fn main() {
         paints_at: Instant::now(),
     };
     let _ = event_loop.run_app(&mut runner);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn anglais_complet() {
+        let en = include_str!("../lang/en.txt").replace('\r', "");
+        socle::i18n::check(&en).unwrap();
+        let manque = socle::i18n::missing(std::path::Path::new("src"), &en);
+        assert!(manque.is_empty(), "textes sans anglais : {manque:#?}");
+        // textes passés par une variable, que `missing` ne voit pas
+        let has = |k: &str| en.lines().any(|l| l.starts_with(&format!("{k} = ")));
+        for (_, _, l) in crate::hotkeys::LIST {
+            let a = l.split_once(" : ").unwrap().1;
+            assert!(has(a), "raccourci sans anglais : {a}");
+        }
+        for c in crate::sponsor::CATEGORIES {
+            let l = crate::sponsor::label(c);
+            assert!(has(l), "catégorie sans anglais : {l}");
+        }
+        let human = include_str!("worker.py").split("def human").nth(1).unwrap().split("# sinon").next().unwrap();
+        let msgs: Vec<&str> = human.lines().filter(|l| l.trim_start().starts_with("((")).map(|l| l.split("), \"").nth(1).unwrap().trim_end().trim_end_matches("\"),")).collect();
+        assert!(msgs.len() >= 8);
+        for m in msgs {
+            assert!(has(m), "message de worker.py sans anglais : {m}");
+        }
+    }
 }

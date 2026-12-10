@@ -4,6 +4,7 @@ use crate::api::{Item, Kind};
 use crate::app::{App, Login, Mode, Setup, View, WinOp, fmt_time};
 use socle::icons::{self, Icon as Ic};
 use crate::store::Quality;
+use socle::tr;
 use egui::{Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -165,51 +166,52 @@ impl App {
         use socle::ui::Command as C;
         let v = self.watch.is_some();
         let mut c = vec![
-            C::new("home", "Accueil").group("Aller à").keys("Ctrl+1").icon(Ic::Home),
-            C::new("subs", "Abonnements").group("Aller à").keys("Ctrl+2").icon(Ic::Subs),
-            C::new("later", "À regarder plus tard").group("Aller à").keys("Ctrl+3").icon(Ic::Clock),
-            C::new("playlists", "Playlists").group("Aller à").keys("Ctrl+4").icon(Ic::Playlist),
-            C::new("history", "Historique").group("Aller à").keys("Ctrl+5").icon(Ic::History),
-            C::new("search", "Rechercher sur YouTube").group("Aller à").keys("Ctrl+F").icon(Ic::Search),
-            C::new("settings", "Réglages").group("Aller à").icon(Ic::Settings),
-            C::new("tab.new", "Nouvel onglet").group("Onglets").keys("Ctrl+T").icon(Ic::Plus),
-            C::new("tab.close", "Fermer l'onglet").group("Onglets").keys("Ctrl+W").icon(Ic::Close),
-            C::new("tab.reopen", "Rouvrir l'onglet fermé").group("Onglets").keys("Ctrl+Maj+T").enabled(!self.closed_tabs.is_empty()),
-            C::new("refresh", "Actualiser la page").group("Page").keys("F5").icon(Ic::Refresh),
-            C::new("theme", if self.s.dark { "Thème clair" } else { "Thème sombre" }).group("Affichage").icon(if self.s.dark { Ic::Sun } else { Ic::Moon }),
-            C::new("hide_shorts", if self.s.hide_shorts { "Afficher les Shorts" } else { "Masquer les Shorts" }).group("Affichage"),
-            C::new("hide_watched", if self.s.hide_watched { "Afficher les vidéos déjà vues" } else { "Masquer les vidéos déjà vues" }).group("Affichage"),
-            C::new("help", "Raccourcis clavier").group("Aide").keys("F1").icon(Ic::Help),
+            C::new("home", tr!("Accueil")).group(tr!("Aller à")).keys("Ctrl+1").icon(Ic::Home),
+            C::new("subs", tr!("Abonnements")).group(tr!("Aller à")).keys("Ctrl+2").icon(Ic::Subs),
+            C::new("later", tr!("À regarder plus tard")).group(tr!("Aller à")).keys("Ctrl+3").icon(Ic::Clock),
+            C::new("playlists", tr!("Playlists")).group(tr!("Aller à")).keys("Ctrl+4").icon(Ic::Playlist),
+            C::new("history", tr!("Historique")).group(tr!("Aller à")).keys("Ctrl+5").icon(Ic::History),
+            C::new("search", tr!("Rechercher sur YouTube")).group(tr!("Aller à")).keys("Ctrl+F").icon(Ic::Search),
+            C::new("settings", tr!("Réglages")).group(tr!("Aller à")).icon(Ic::Settings),
+            C::new("tab.new", tr!("Nouvel onglet")).group(tr!("Onglets")).keys("Ctrl+T").icon(Ic::Plus),
+            C::new("tab.close", tr!("Fermer l'onglet")).group(tr!("Onglets")).keys("Ctrl+W").icon(Ic::Close),
+            C::new("tab.reopen", tr!("Rouvrir l'onglet fermé")).group(tr!("Onglets")).keys(tr!("Ctrl+Maj+T")).enabled(!self.closed_tabs.is_empty()),
+            C::new("refresh", tr!("Actualiser la page")).group(tr!("Page")).keys("F5").icon(Ic::Refresh),
+            C::new("theme", if self.s.dark { tr!("Thème clair") } else { tr!("Thème sombre") }).group(tr!("Affichage")).icon(if self.s.dark { Ic::Sun } else { Ic::Moon }),
+            C::new("hide_shorts", if self.s.hide_shorts { tr!("Afficher les Shorts") } else { tr!("Masquer les Shorts") }).group(tr!("Affichage")),
+            C::new("hide_watched", if self.s.hide_watched { tr!("Afficher les vidéos déjà vues") } else { tr!("Masquer les vidéos déjà vues") }).group(tr!("Affichage")),
+            C::new("help", tr!("Raccourcis clavier")).group(tr!("Aide")).keys("F1").icon(Ic::Help),
         ];
         let pv = [
-            C::new("play", "Lecture / pause").group("Lecture").keys("Espace").icon(Ic::Play),
-            C::new("full", "Plein écran").group("Lecture").keys("F").icon(Ic::Fullscreen),
-            C::new("half", "Demi-écran").group("Lecture").keys("H").icon(Ic::Half),
-            C::new("mini", "Mini-lecteur").group("Lecture").keys("I").icon(Ic::Mini),
-            C::new("cinema", "Mode cinéma").group("Lecture").keys("C"),
-            C::new("subs.toggle", "Sous-titres oui / non").group("Lecture").keys("V").icon(Ic::Subs),
-            C::new("audio", "Audio seul").group("Lecture").icon(Ic::Audio),
-            C::new("loop", "Lecture en boucle").group("Lecture").icon(Ic::Loop),
-            C::new("shot", "Capture d'image").group("Lecture").keys("S").icon(Ic::Camera),
-            C::new("copy", "Copier le lien à l'instant").group("Lecture").keys("Ctrl+C").icon(Ic::Link),
-            C::new("next", "Vidéo suivante").group("Lecture").keys("Maj+N").icon(Ic::Next),
-            C::new("chap.next", "Chapitre suivant").group("Lecture").keys("Ctrl+→"),
-            C::new("chap.prev", "Chapitre précédent").group("Lecture").keys("Ctrl+←"),
-            C::new("q.auto", "Qualité automatique").group("Qualité"),
-            C::new("q.2160", "Qualité 2160p (4K)").group("Qualité"),
-            C::new("q.1440", "Qualité 1440p").group("Qualité"),
-            C::new("q.1080", "Qualité 1080p").group("Qualité"),
-            C::new("q.720", "Qualité 720p").group("Qualité"),
-            C::new("sp.1", "Vitesse normale").group("Vitesse"),
-            C::new("sp.1.25", "Vitesse ×1,25").group("Vitesse"),
-            C::new("sp.1.5", "Vitesse ×1,5").group("Vitesse"),
-            C::new("sp.2", "Vitesse ×2").group("Vitesse"),
-            C::new("sleep.30", "Minuterie : pause dans 30 min").group("Minuterie"),
-            C::new("sleep.60", "Minuterie : pause dans 1 h").group("Minuterie"),
-            C::new("sleep.end", "Minuterie : pause à la fin de la vidéo").group("Minuterie"),
-            C::new("sleep.off", "Minuterie : désactiver").group("Minuterie").enabled(self.sleep.is_some()),
+            C::new("play", tr!("Lecture / pause")).group(tr!("Lecture")).keys("Espace").icon(Ic::Play),
+            C::new("full", tr!("Plein écran")).group(tr!("Lecture")).keys("F").icon(Ic::Fullscreen),
+            C::new("half", tr!("Demi-écran")).group(tr!("Lecture")).keys("H").icon(Ic::Half),
+            C::new("mini", tr!("Mini-lecteur")).group(tr!("Lecture")).keys("I").icon(Ic::Mini),
+            C::new("cinema", tr!("Mode cinéma")).group(tr!("Lecture")).keys("C"),
+            C::new("subs.toggle", tr!("Sous-titres oui / non")).group(tr!("Lecture")).keys("V").icon(Ic::Subs),
+            C::new("audio", tr!("Audio seul")).group(tr!("Lecture")).icon(Ic::Audio),
+            C::new("loop", tr!("Lecture en boucle")).group(tr!("Lecture")).icon(Ic::Loop),
+            C::new("shot", tr!("Capture d'image")).group(tr!("Lecture")).keys("S").icon(Ic::Camera),
+            C::new("copy", tr!("Copier le lien à l'instant")).group(tr!("Lecture")).keys("Ctrl+C").icon(Ic::Link),
+            C::new("next", tr!("Vidéo suivante")).group(tr!("Lecture")).keys(tr!("Maj+N")).icon(Ic::Next),
+            C::new("chap.next", tr!("Chapitre suivant")).group(tr!("Lecture")).keys("Ctrl+→"),
+            C::new("chap.prev", tr!("Chapitre précédent")).group(tr!("Lecture")).keys("Ctrl+←"),
+            C::new("q.auto", tr!("Qualité automatique")).group(tr!("Qualité")),
+            C::new("q.2160", tr!("Qualité 2160p (4K)")).group(tr!("Qualité")),
+            C::new("q.1440", tr!("Qualité 1440p")).group(tr!("Qualité")),
+            C::new("q.1080", tr!("Qualité 1080p")).group(tr!("Qualité")),
+            C::new("q.720", tr!("Qualité 720p")).group(tr!("Qualité")),
+            C::new("sp.1", tr!("Vitesse normale")).group(tr!("Vitesse")),
+            C::new("sp.1.25", tr!("Vitesse ×1,25")).group(tr!("Vitesse")),
+            C::new("sp.1.5", tr!("Vitesse ×1,5")).group(tr!("Vitesse")),
+            C::new("sp.2", tr!("Vitesse ×2")).group(tr!("Vitesse")),
+            C::new("sleep.30", tr!("Minuterie : pause dans 30 min")).group(tr!("Minuterie")),
+            C::new("sleep.60", tr!("Minuterie : pause dans 1 h")).group(tr!("Minuterie")),
+            C::new("sleep.end", tr!("Minuterie : pause à la fin de la vidéo")).group(tr!("Minuterie")),
+            C::new("sleep.off", tr!("Minuterie : désactiver")).group(tr!("Minuterie")).enabled(self.sleep.is_some()),
         ];
         c.extend(pv.into_iter().map(|x| x.enabled(v)));
+        c.extend(socle::i18n::commands());
         c
     }
 
@@ -272,7 +274,12 @@ impl App {
             "sleep.60" => self.set_sleep(mins(60)),
             "sleep.end" => self.set_sleep(Some(Sleep::EndOfVideo)),
             "sleep.off" => self.set_sleep(None),
-            _ => {}
+            _ => {
+                if let Some(code) = socle::i18n::run_command(id) {
+                    self.s.langue = code.into();
+                    self.language_changed();
+                }
+            }
         }
     }
 
@@ -331,10 +338,10 @@ impl App {
                     ui.add(egui::Spinner::new().size(22.0));
                     ui.add_space(8.0);
                     ui.label(RichText::new(s).color(p.muted));
-                    ui.label(RichText::new("Première installation : environ une minute (yt-dlp + deno).").size(12.0).color(p.muted));
+                    ui.label(RichText::new(tr!("Première installation : environ une minute (yt-dlp + deno).")).size(12.0).color(p.muted));
                 }
                 Setup::Failed(e) => {
-                    ui.label(RichText::new("Installation impossible").color(p.del).strong());
+                    ui.label(RichText::new(tr!("Installation impossible")).color(p.del).strong());
                     ui.label(RichText::new(e).color(p.muted));
                 }
                 Setup::Done => {}
@@ -348,24 +355,24 @@ impl App {
             ui.add_space(ui.available_height() * 0.18);
             Frame::new().fill(p.side).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(22)).show(ui, |ui| {
                 ui.set_max_width(520.0);
-                ui.label(RichText::new("Connecter ton compte YouTube").size(20.0).strong());
+                ui.label(RichText::new(tr!("Connecter ton compte YouTube")).size(20.0).strong());
                 ui.add_space(6.0);
-                ui.label(RichText::new("Tube réutilise la session YouTube de ton navigateur pour afficher tes recommandations, abonnements et playlists, et remonter ton historique. Aucun mot de passe n'est demandé ni lu.").color(p.muted));
+                ui.label(RichText::new(tr!("Tube réutilise la session YouTube de ton navigateur pour afficher tes recommandations, abonnements et playlists, et remonter ton historique. Aucun mot de passe n'est demandé ni lu.")).color(p.muted));
                 ui.add_space(6.0);
-                ui.label(RichText::new("Si le navigateur est ouvert, son service réseau redémarre (coupure d'environ 1 s, les téléchargements en cours dans le navigateur peuvent être interrompus).").size(12.0).color(p.muted));
+                ui.label(RichText::new(tr!("Si le navigateur est ouvert, son service réseau redémarre (coupure d'environ 1 s, les téléchargements en cours dans le navigateur peuvent être interrompus).")).size(12.0).color(p.muted));
                 ui.add_space(12.0);
                 if self.login == Login::Importing {
                     ui.horizontal(|ui| {
                         ui.add(egui::Spinner::new());
-                        ui.label("Import des cookies…");
+                        ui.label(tr!("Import des cookies…"));
                     });
                 } else {
                     let profiles = crate::cookies::browser_profiles();
                     if profiles.is_empty() {
-                        ui.label(RichText::new("Aucun navigateur Chromium trouvé (Opera GX, Opera, Chrome, Edge).").color(p.del));
+                        ui.label(RichText::new(tr!("Aucun navigateur Chromium trouvé (Opera GX, Opera, Chrome, Edge).")).color(p.del));
                     }
                     for (name, path) in profiles {
-                        if ui.add(egui::Button::new(RichText::new(format!("Se connecter avec {name}")).strong().color(p.on_accent)).fill(p.accent).min_size(vec2(260.0, 34.0))).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(tr!("Se connecter avec {name}", name = name)).strong().color(p.on_accent)).fill(p.accent).min_size(vec2(260.0, 34.0))).clicked() {
                             self.import_cookies(path, true);
                         }
                         ui.add_space(4.0);
@@ -376,7 +383,7 @@ impl App {
                     ui.label(RichText::new(m).color(p.del));
                 }
                 ui.add_space(10.0);
-                if ui.add(egui::Button::new(RichText::new("Continuer sans compte").color(p.muted)).frame(false)).clicked() {
+                if ui.add(egui::Button::new(RichText::new(tr!("Continuer sans compte")).color(p.muted)).frame(false)).clicked() {
                     self.login = Login::Skipped;
                     self.load_feed(&View::Home, false);
                 }
@@ -390,10 +397,10 @@ impl App {
         egui::Panel::top("toolbar").frame(Frame::new().fill(p.chrome).inner_margin(Margin::symmetric(12, 8))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let can_back = !self.back.is_empty();
-                if tool_btn(ui, "t_back", Ic::Back, "Retour (Alt+← ou bouton arrière de la souris)", can_back, p.text, p.hover_bg).clicked() {
+                if tool_btn(ui, "t_back", Ic::Back, tr!("Retour (Alt+← ou bouton arrière de la souris)"), can_back, p.text, p.hover_bg).clicked() {
                     self.go_back();
                 }
-                if tool_btn(ui, "t_refresh", Ic::Refresh, "Actualiser (F5)", true, p.text, p.hover_bg).clicked() {
+                if tool_btn(ui, "t_refresh", Ic::Refresh, tr!("Actualiser (F5)"), true, p.text, p.hover_bg).clicked() {
                     self.refresh();
                 }
                 ui.add_space(6.0);
@@ -418,7 +425,7 @@ impl App {
                 if logo.hovered() {
                     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                 }
-                if logo.on_hover_text("Accueil").clicked() {
+                if logo.on_hover_text(tr!("Accueil")).clicked() {
                     if self.view == View::Home {
                         self.scroll_to_top = true;
                     }
@@ -434,7 +441,7 @@ impl App {
                 }
                 let w = (ui.available_width() - 260.0).clamp(240.0, 600.0);
                 let ac = std::mem::take(&mut self.ac);
-                let r = socle::ui::autocomplete_field(ui, &p, sid, &mut self.search_state, &ac, &mut self.search, "Rechercher sur YouTube, ou coller un lien (Ctrl+F)", w);
+                let r = socle::ui::autocomplete_field(ui, &p, sid, &mut self.search_state, &ac, &mut self.search, tr!("Rechercher sur YouTube, ou coller un lien (Ctrl+F)"), w);
                 self.ac = ac;
                 if r.response.changed() {
                     self.suggest();
@@ -460,21 +467,21 @@ impl App {
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if tool_btn(ui, "t_set", Ic::Settings, "Réglages", true, p.text, p.hover_bg).clicked() {
+                    if tool_btn(ui, "t_set", Ic::Settings, tr!("Réglages"), true, p.text, p.hover_bg).clicked() {
                         self.go(View::Settings);
                     }
                     let theme_icon = if self.s.dark { Ic::Sun } else { Ic::Moon };
-                    if tool_btn(ui, "t_theme", theme_icon, "Thème clair / sombre", true, p.text, p.hover_bg).clicked() {
+                    if tool_btn(ui, "t_theme", theme_icon, tr!("Thème clair / sombre"), true, p.text, p.hover_bg).clicked() {
                         let d = !self.s.dark;
                         self.set_dark(d);
                     }
-                    if tool_btn(ui, "t_help", Ic::Help, "Raccourcis (F1)", true, p.text, p.hover_bg).clicked() {
+                    if tool_btn(ui, "t_help", Ic::Help, tr!("Raccourcis (F1)"), true, p.text, p.hover_bg).clicked() {
                         self.help = true;
                     }
                     let (txt, c) = match self.login {
-                        Login::Ok => ("● connecté", p.add),
-                        Login::Skipped => ("○ sans compte", p.muted),
-                        _ => ("○ non connecté", p.live),
+                        Login::Ok => (tr!("● connecté"), p.add),
+                        Login::Skipped => (tr!("○ sans compte"), p.muted),
+                        _ => (tr!("○ non connecté"), p.live),
                     };
                     ui.label(RichText::new(txt).size(12.0).color(c));
                 });
@@ -493,16 +500,16 @@ impl App {
         let mut later = false;
         egui::Panel::top("reconnect").frame(Frame::new().fill(p.live_bg).inner_margin(Margin::symmetric(14, 6))).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Session YouTube expirée : accueil et abonnements sont anonymes.").color(p.text));
-                if ui.button("Reconnecter").on_hover_text("Relit les cookies d'Opera : son réseau est coupé environ 1 s (un téléchargement en cours peut échouer)").clicked() {
+                ui.label(RichText::new(tr!("Session YouTube expirée : accueil et abonnements sont anonymes.")).color(p.text));
+                if ui.button(tr!("Reconnecter")).on_hover_text(tr!("Relit les cookies d'Opera : son réseau est coupé environ 1 s (un téléchargement en cours peut échouer)")).clicked() {
                     go = true;
                 }
-                ui.label(RichText::new("coupe le réseau d'Opera ~1 s").size(11.5).color(p.muted));
-                if ui.button("Réappliquer le réglage d'Opera").on_hover_text("Ajoute à Opera GX le drapeau --disable-features=LockProfileCookieDatabase : il réduit le verrou de protection de ses cookies, que Tube peut alors relire sans le couper. Raccourcis et lancement automatique sauvegardés avant ; effet au prochain démarrage d'Opera. Utile après une mise à jour d'Opera.").clicked() {
+                ui.label(RichText::new(tr!("coupe le réseau d'Opera ~1 s")).size(11.5).color(p.muted));
+                if ui.button(tr!("Réappliquer le réglage d'Opera")).on_hover_text(tr!("Ajoute à Opera GX le drapeau --disable-features=LockProfileCookieDatabase : il réduit le verrou de protection de ses cookies, que Tube peut alors relire sans le couper. Raccourcis et lancement automatique sauvegardés avant ; effet au prochain démarrage d'Opera. Utile après une mise à jour d'Opera.")).clicked() {
                     self.opera_flag();
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button("Plus tard").clicked() {
+                    if ui.small_button(tr!("Plus tard")).clicked() {
                         later = true;
                     }
                 });
@@ -551,7 +558,7 @@ impl App {
                             ui.painter().rect_filled(cr, CornerRadius::same(5), p.border);
                         }
                         icons::paint(ui.painter(), cr.shrink(4.0), Ic::Close, p.muted);
-                        if c.on_hover_text("Fermer l'onglet (Ctrl+W, clic molette)").clicked() {
+                        if c.on_hover_text(tr!("Fermer l'onglet (Ctrl+W, clic molette)")).clicked() {
                             close = Some(i);
                             continue;
                         }
@@ -564,7 +571,7 @@ impl App {
                     }
                     r.on_hover_text(&title);
                 }
-                if tool_btn(ui, "tab_new", Ic::Plus, "Nouvel onglet (Ctrl+T) — clic molette ou clic droit sur une vignette pour l'y ouvrir", true, p.text, p.hover_bg).clicked() {
+                if tool_btn(ui, "tab_new", Ic::Plus, tr!("Nouvel onglet (Ctrl+T) — clic molette ou clic droit sur une vignette pour l'y ouvrir"), true, p.text, p.hover_bg).clicked() {
                     self.new_tab(View::Home, None, true);
                 }
             });
@@ -580,62 +587,62 @@ impl App {
     fn item_menu(&mut self, ui: &mut Ui, it: &Item, list: Option<(&[Item], usize)>) {
         let video = it.kind == Kind::Video;
         let q = || list.map(|(l, i)| (l.to_vec(), i));
-        if ui.button("Lire").clicked() {
+        if ui.button(tr!("Lire")).clicked() {
             self.open(it, q());
             ui.close();
         }
-        if ui.button("Ouvrir dans un nouvel onglet").clicked() {
+        if ui.button(tr!("Ouvrir dans un nouvel onglet")).clicked() {
             self.open_in_tab(it);
             ui.close();
         }
         if video {
-            if ui.button("Lire dans le mini-lecteur").clicked() {
+            if ui.button(tr!("Lire dans le mini-lecteur")).clicked() {
                 self.open(it, q());
                 self.ops.push(WinOp::Mini(true));
                 ui.close();
             }
             if self.watch.is_some() {
                 ui.separator();
-                if ui.button("Lire ensuite").clicked() {
+                if ui.button(tr!("Lire ensuite")).clicked() {
                     self.enqueue(it, true);
                     ui.close();
                 }
-                if ui.button("Ajouter à la file d'attente").clicked() {
+                if ui.button(tr!("Ajouter à la file d'attente")).clicked() {
                     self.enqueue(it, false);
                     ui.close();
                 }
             }
-            if self.login == Login::Ok && ui.button("Enregistrer dans « À regarder plus tard »").clicked() {
+            if self.login == Login::Ok && ui.button(tr!("Enregistrer dans « À regarder plus tard »")).clicked() {
                 self.add_watch_later(it);
                 ui.close();
             }
         }
-        if !it.channel_id.is_empty() && ui.button(format!("Aller à la chaîne « {} »", it.channel)).clicked() {
+        if !it.channel_id.is_empty() && ui.button(tr!("Aller à la chaîne « {c} »", c = it.channel)).clicked() {
             self.open_channel(&it.channel_id, &it.channel, false);
             ui.close();
         }
         if !it.not_interested.is_empty() || !it.no_channel.is_empty() {
             ui.separator();
-            if !it.not_interested.is_empty() && ui.button("Pas intéressé").clicked() {
+            if !it.not_interested.is_empty() && ui.button(tr!("Pas intéressé")).clicked() {
                 self.not_interested(it, false);
                 ui.close();
             }
-            if !it.no_channel.is_empty() && ui.button("Ne pas recommander la chaîne").clicked() {
+            if !it.no_channel.is_empty() && ui.button(tr!("Ne pas recommander la chaîne")).clicked() {
                 self.not_interested(it, true);
                 ui.close();
             }
         }
         ui.separator();
         let url = if video { format!("https://www.youtube.com/watch?v={}", it.id) } else { format!("https://www.youtube.com/playlist?list={}", it.id) };
-        if ui.button("Copier le lien").clicked() {
+        if ui.button(tr!("Copier le lien")).clicked() {
             ui.ctx().copy_text(url.clone());
             ui.close();
         }
-        if ui.button("Ouvrir dans le navigateur").clicked() {
+        if ui.button(tr!("Ouvrir dans le navigateur")).clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
             ui.close();
         }
-        if self.s.positions.contains_key(&it.id) && ui.button("Oublier la reprise").clicked() {
+        if self.s.positions.contains_key(&it.id) && ui.button(tr!("Oublier la reprise")).clicked() {
             self.s.positions.remove(&it.id);
             ui.close();
         }
@@ -712,8 +719,11 @@ impl App {
         egui::Panel::bottom("status").frame(Frame::new().fill(p.chrome).inner_margin(Margin::symmetric(14, 5))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let left = match self.view.feed_key().and_then(|k| self.feeds.get(&k)) {
-                    Some(f) if f.loading && f.items.is_empty() => "Chargement…".to_string(),
-                    Some(f) => format!("{} élément(s){}", f.items.len(), if f.cont.is_some() { " · défile pour la suite" } else { "" }),
+                    Some(f) if f.loading && f.items.is_empty() => tr!("Chargement…").to_string(),
+                    Some(f) => {
+                        let n = tr!("{n} élément|{n} éléments", n = f.items.len());
+                        if f.cont.is_some() { format!("{n} · {}", tr!("défile pour la suite")) } else { n }
+                    }
                     None => String::new(),
                 };
                 ui.label(RichText::new(left).size(11.5).color(p.muted));
@@ -728,7 +738,7 @@ impl App {
                     } else if let Some(w) = &self.watch {
                         if let Some(pl) = &w.player {
                             let (r, d) = pl.stats();
-                            ui.label(RichText::new(format!("{} · {} images, {} perdues  ·  ", self.quality_label(), r, d)).size(11.5).color(p.muted));
+                            ui.label(RichText::new(format!("{} · {}  ·  ", self.quality_label(), tr!("{r} images, {d} perdues", r = r, d = d))).size(11.5).color(p.muted));
                         }
                     }
                     if !self.extracting.is_empty() {
@@ -752,11 +762,11 @@ impl App {
                 self.s.side_w = ui.available_width() + 20.0;
                 section(ui, &p, "YouTube");
                 let entries: [(View, Ic, &str); 5] = [
-                    (View::Home, Ic::Home, "Accueil"),
-                    (View::Subs, Ic::Subs, "Abonnements"),
-                    (View::Later, Ic::Clock, "À regarder plus tard"),
-                    (View::Playlists, Ic::Playlist, "Playlists"),
-                    (View::History, Ic::History, "Historique"),
+                    (View::Home, Ic::Home, tr!("Accueil")),
+                    (View::Subs, Ic::Subs, tr!("Abonnements")),
+                    (View::Later, Ic::Clock, tr!("À regarder plus tard")),
+                    (View::Playlists, Ic::Playlist, tr!("Playlists")),
+                    (View::History, Ic::History, tr!("Historique")),
                 ];
                 for (i, (v, ic, label)) in entries.into_iter().enumerate() {
                     let on = self.view == v || (matches!(self.view, View::Playlist(..)) && v == View::Playlists);
@@ -771,12 +781,12 @@ impl App {
                 }
                 if let View::Search(q) = &self.view {
                     let q = q.clone();
-                    section(ui, &p, "Recherche");
-                    ui.label(RichText::new(format!("« {q} »")).color(p.text));
+                    section(ui, &p, tr!("Recherche"));
+                    ui.label(RichText::new(tr!("« {q} »", q = q)).color(p.text));
                 }
                 // vidéo en cours (lecture en fond pendant la navigation)
                 if self.watch.is_some() && self.view != View::Watch {
-                    section(ui, &p, "En cours");
+                    section(ui, &p, tr!("En cours"));
                     let (title, thumb, playing, t, d) = {
                         let w = self.watch.as_ref().unwrap();
                         let pl = w.player.as_ref();
@@ -795,16 +805,16 @@ impl App {
                     let g = galley(ui, &title, FontId::proportional(12.5), p.text, width - 44.0, 2);
                     ui.painter().galley(pos2(rect.left() + 8.0, th.bottom() + 6.0), g, p.text);
                     let pb = Rect::from_center_size(pos2(rect.right() - 20.0, th.bottom() + 22.0), vec2(30.0, 30.0));
-                    if icon_btn(ui, pb, "side_pp", Gl::I(if playing { Ic::Pause } else { Ic::Play }), "Lecture / pause", p.text, p.hover_bg).clicked() {
+                    if icon_btn(ui, pb, "side_pp", Gl::I(if playing { Ic::Pause } else { Ic::Play }), tr!("Lecture / pause"), p.text, p.hover_bg).clicked() {
                         self.toggle();
-                    } else if r.on_hover_text("Revenir à la vidéo").clicked() {
+                    } else if r.on_hover_text(tr!("Revenir à la vidéo")).clicked() {
                         self.go(View::Watch);
                     }
                     ui.horizontal(|ui| {
-                        if ui.small_button("Mini-lecteur").clicked() {
+                        if ui.small_button(tr!("Mini-lecteur")).clicked() {
                             self.toggle_mini();
                         }
-                        if ui.small_button("Arrêter").clicked() {
+                        if ui.small_button(tr!("Arrêter")).clicked() {
                             self.stop();
                         }
                     });
@@ -997,12 +1007,12 @@ impl App {
     fn draw_feed_items(&mut self, ui: &mut Ui, v: &View, key: &str, items: &Vec<Item>, loading: bool, error: Option<String>, has_more: bool) {
         let p = self.pal;
         let title = match v {
-            View::Home => "Accueil".to_string(),
-            View::Subs => "Abonnements".into(),
-            View::Later => "À regarder plus tard".into(),
-            View::Playlists => "Playlists".into(),
-            View::History => "Historique".into(),
-            View::Search(q) => format!("Résultats pour « {q} »"),
+            View::Home => tr!("Accueil").to_string(),
+            View::Subs => tr!("Abonnements").into(),
+            View::Later => tr!("À regarder plus tard").into(),
+            View::Playlists => tr!("Playlists").into(),
+            View::History => tr!("Historique").into(),
+            View::Search(q) => tr!("Résultats pour « {q} »", q = q),
             View::Playlist(_, t) => t.clone(),
             View::Channel(_, n) => n.clone(),
             _ => String::new(),
@@ -1012,7 +1022,7 @@ impl App {
                 ui.label(RichText::new(&title).size(20.0).strong());
                 if matches!(v, View::Playlist(..) | View::Later) && !items.is_empty() {
                     ui.add_space(10.0);
-                    if ui.button("Tout lire").clicked() {
+                    if ui.button(tr!("Tout lire")).clicked() {
                         let first = items[0].clone();
                         self.open(&first, Some((items.clone(), 0)));
                     }
@@ -1024,15 +1034,15 @@ impl App {
         });
         if let Some(e) = &error {
             Frame::new().inner_margin(Margin::symmetric(22, 6)).show(ui, |ui| {
-                ui.label(RichText::new(format!("Erreur : {e}")).color(p.del));
-                if ui.button("Réessayer").clicked() {
+                ui.label(RichText::new(tr!("Erreur : {e}", e = e)).color(p.del));
+                if ui.button(tr!("Réessayer")).clicked() {
                     self.load_feed(v, false);
                 }
             });
         }
         if items.is_empty() && !loading && error.is_none() {
             Frame::new().inner_margin(Margin::symmetric(22, 10)).show(ui, |ui| {
-                ui.label(RichText::new("Rien à afficher ici.").color(p.muted));
+                ui.label(RichText::new(tr!("Rien à afficher ici.")).color(p.muted));
             });
             return;
         }
@@ -1078,7 +1088,7 @@ impl App {
                             hovered_any = true;
                         }
                         self.card(ui, r, it, c, &shelf);
-                        let g = galley(ui, "Reprendre", FontId::proportional(11.5), Color32::WHITE, 200.0, 1);
+                        let g = galley(ui, tr!("Reprendre"), FontId::proportional(11.5), Color32::WHITE, 200.0, 1);
                         let b = Rect::from_min_size(r.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
                         ui.painter().rect_filled(b, CornerRadius::same(5), RED);
                         ui.painter().galley(b.min + vec2(6.0, 3.0), g, Color32::WHITE);
@@ -1089,7 +1099,7 @@ impl App {
                 if row >= rows {
                     if has_more {
                         need_more = true;
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Chargement de la suite…", FontId::proportional(13.0), p.muted);
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr!("Chargement de la suite…"), FontId::proportional(13.0), p.muted);
                     }
                     continue;
                 }
@@ -1119,7 +1129,7 @@ impl App {
     fn draw_watch(&mut self, ui: &mut Ui) {
         let p = self.pal;
         if self.watch.is_none() {
-            ui.label("Aucune vidéo.");
+            ui.label(tr!("Aucune vidéo."));
             return;
         }
         let full = ui.available_rect_before_wrap();
@@ -1179,14 +1189,15 @@ impl App {
                 }
                 if let Some(info) = &wt.info {
                     if let Some(v) = info["views"].as_u64() {
-                        ui.label(RichText::new(format!("{} vues", group(v))).color(sub_text(&p)));
+                        ui.label(RichText::new(tr!("{n} vue|{n} vues", n = group(v))).color(sub_text(&p)));
                     }
                     if let Some(d) = info["upload_date"].as_str().filter(|d| d.len() == 8) {
-                        ui.label(RichText::new(format!("· {}/{}/{}", &d[6..8], &d[4..6], &d[0..4])).color(p.muted));
+                        let (a, b) = if socle::i18n::current() == "fr" { (&d[6..8], &d[4..6]) } else { (&d[4..6], &d[6..8]) };
+                        ui.label(RichText::new(format!("· {a}/{b}/{}", &d[0..4])).color(p.muted));
                     }
                 }
                 if !wt.sponsors.is_empty() {
-                    ui.label(RichText::new(format!("· SponsorBlock : {} segment(s)", wt.sponsors.len())).color(SB));
+                    ui.label(RichText::new(tr!("· SponsorBlock : {n} segment|· SponsorBlock : {n} segments", n = wt.sponsors.len())).color(SB));
                 }
             });
             if let Some(e) = &wt.error {
@@ -1208,7 +1219,7 @@ impl App {
                 Frame::new().fill(p.side).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     if !chapters.is_empty() {
-                        ui.label(RichText::new("Chapitres").strong());
+                        ui.label(RichText::new(tr!("Chapitres")).strong());
                         ui.horizontal_wrapped(|ui| {
                             for (t, name) in &chapters {
                                 if ui.small_button(format!("{} {}", fmt_time(*t), name)).clicked() {
@@ -1220,7 +1231,7 @@ impl App {
                     }
                     let short: String = if wt.desc_open { desc.clone() } else { desc.lines().take(4).collect::<Vec<_>>().join("\n") };
                     ui.label(RichText::new(short).size(13.0).color(p.text));
-                    if desc.lines().count() > 4 && ui.add(egui::Button::new(RichText::new(if wt.desc_open { "Moins" } else { "Plus…" }).color(p.accent)).frame(false)).clicked() {
+                    if desc.lines().count() > 4 && ui.add(egui::Button::new(RichText::new(if wt.desc_open { tr!("Moins") } else { tr!("Plus…") }).color(p.accent)).frame(false)).clicked() {
                         wt.desc_open = !wt.desc_open;
                     }
                 });
@@ -1246,7 +1257,7 @@ impl App {
         let related = self.watch.as_ref().map(|w| w.related.clone()).unwrap_or_default();
         egui::ScrollArea::vertical().id_salt("related").auto_shrink([false, false]).show(ui, |ui| {
             if queue.len() > 1 {
-                ui.label(RichText::new(format!("File d'attente · {}/{}", qpos + 1, queue.len())).strong());
+                ui.label(RichText::new(tr!("File d'attente · {i}/{total}", i = qpos + 1, total = queue.len())).strong());
                 ui.add_space(4.0);
                 for (i, it) in queue.iter().enumerate().skip(qpos).take(30) {
                     self.compact(ui, it, Some((&queue, i)), i == qpos);
@@ -1254,9 +1265,9 @@ impl App {
                 ui.add_space(10.0);
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("À suivre").strong());
+                ui.label(RichText::new(tr!("À suivre")).strong());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.checkbox(&mut self.s.autoplay_next, RichText::new("Lecture auto").size(12.0).color(p.muted));
+                    ui.checkbox(&mut self.s.autoplay_next, RichText::new(tr!("Lecture auto")).size(12.0).color(p.muted));
                 });
             });
             ui.add_space(4.0);
@@ -1370,7 +1381,7 @@ impl App {
                 pt.rect_filled(r, CornerRadius::same(2), Color32::from_white_alpha(a));
             }
             if self.viz_failed {
-                pt.text(pos2(video.center().x, video.bottom() - 24.0), Align2::CENTER_CENTER, "Audio seul", FontId::proportional(14.0), Color32::WHITE);
+                pt.text(pos2(video.center().x, video.bottom() - 24.0), Align2::CENTER_CENTER, tr!("Audio seul"), FontId::proportional(14.0), Color32::WHITE);
             }
             if playing {
                 ui.ctx().request_repaint_after(Duration::from_millis(33));
@@ -1379,8 +1390,8 @@ impl App {
         }
         let msg = match (&w.player, &w.error) {
             (_, Some(e)) => Some(e.lines().next().unwrap_or("").to_string()),
-            (None, None) => Some("Préparation des flux…".to_string()),
-            (Some(pl), None) if !pl.ready => Some("Connexion…".to_string()),
+            (None, None) => Some(tr!("Préparation des flux…").to_string()),
+            (Some(pl), None) if !pl.ready => Some(tr!("Connexion…").to_string()),
             _ => None,
         };
         if let Some(m) = msg {
@@ -1510,7 +1521,7 @@ impl App {
             icon_btn(ui, r, id, Gl::I(ic), tip, fg, hover)
         };
         let live = !d.is_finite() || self.watch.as_ref().and_then(|w| w.info.as_ref()).is_some_and(|i| i["is_live"].as_bool() == Some(true));
-        if btn(ui, &mut x, "c_pp", if playing { Ic::Pause } else { Ic::Play }, "Lecture / pause (Espace, K, clic sur la vidéo)").clicked() {
+        if btn(ui, &mut x, "c_pp", if playing { Ic::Pause } else { Ic::Play }, tr!("Lecture / pause (Espace, K, clic sur la vidéo)")).clicked() {
             self.toggle();
         }
         if !compact {
@@ -1520,7 +1531,7 @@ impl App {
             if btn(ui, &mut x, "c_fwd", Ic::Fwd10, "+10 s (L)").clicked() {
                 self.seek_by(10.0);
             }
-            if self.queue.len() > self.qpos + 1 && btn(ui, &mut x, "c_next", Ic::Next, "Vidéo suivante (Maj+N)").clicked() {
+            if self.queue.len() > self.qpos + 1 && btn(ui, &mut x, "c_next", Ic::Next, tr!("Vidéo suivante (Maj+N)")).clicked() {
                 self.next_in_queue();
                 return;
             }
@@ -1528,7 +1539,7 @@ impl App {
         let behind = self.live_behind();
         let time = match behind {
             Some(b) if b > 15.0 => format!("−{}", fmt_time(b)),
-            _ if live => "●  EN DIRECT".to_string(),
+            _ if live => tr!("●  EN DIRECT").to_string(),
             _ => format!("{} / {}", fmt_time(t), fmt_time(d)),
         };
         let tg = galley(ui, &time, FontId::monospace(12.5), fg, 200.0, 1);
@@ -1542,21 +1553,21 @@ impl App {
             icon_btn(ui, r, id, g, tip, fg, hover)
         };
         let fs = if self.mode == Mode::Full { Ic::Unfullscreen } else { Ic::Fullscreen };
-        if rbtn(ui, &mut rx, "c_full", Gl::I(fs), "Plein écran (F, double-clic)", bh * 0.84).clicked() {
+        if rbtn(ui, &mut rx, "c_full", Gl::I(fs), tr!("Plein écran (F, double-clic)"), bh * 0.84).clicked() {
             self.toggle_full();
         }
         if !compact {
-            let half_tip = if self.mode == Mode::Half { "Quitter le demi-écran (H)" } else { "Demi-écran : toute la hauteur, moitié de la largeur (H, Win+Alt+H)" };
+            let half_tip = if self.mode == Mode::Half { tr!("Quitter le demi-écran (H)") } else { tr!("Demi-écran : toute la hauteur, moitié de la largeur (H, Win+Alt+H)") };
             if rbtn(ui, &mut rx, "c_half", Gl::I(Ic::Half), half_tip, bh * 0.84).clicked() {
                 self.toggle_half();
             }
         }
-        let mini_tip = if self.mode == Mode::Mini { "Revenir à la fenêtre (I)" } else { "Mini-lecteur (I, Win+Alt+M)" };
+        let mini_tip = if self.mode == Mode::Mini { tr!("Revenir à la fenêtre (I)") } else { tr!("Mini-lecteur (I, Win+Alt+M)") };
         if rbtn(ui, &mut rx, "c_mini", Gl::I(if self.mode == Mode::Mini { Ic::ExitMini } else { Ic::Mini }), mini_tip, bh * 0.84).clicked() {
             self.toggle_mini();
         }
         // roue ⚙ : qualité, vitesse, langue, sous-titres, minuterie, boucle… (pastille 4K / HD)
-        let r = rbtn(ui, &mut rx, "c_gear", Gl::I(Ic::Settings), "Paramètres de lecture", bh * 0.84);
+        let r = rbtn(ui, &mut rx, "c_gear", Gl::I(Ic::Settings), tr!("Paramètres de lecture"), bh * 0.84);
         let h = self.watch.as_ref().filter(|w| !w.audio_only).and_then(|w| w.video_fmt.as_ref()).map(|f| f.height).unwrap_or(0);
         let badge = if h >= 2160 { "4K" } else if h >= 1440 { "QHD" } else if h >= 720 { "HD" } else { "" };
         if !badge.is_empty() {
@@ -1570,7 +1581,7 @@ impl App {
         }
         if self.watch.as_ref().is_some_and(|w| w.sub_sel.is_some()) || self.s.subs_lang.is_some() {
             let on = self.watch.as_ref().is_some_and(|w| w.sub_sel.is_some());
-            let r = rbtn(ui, &mut rx, "c_cc", Gl::T("CC"), "Sous-titres (touche V)", bh * 0.84);
+            let r = rbtn(ui, &mut rx, "c_cc", Gl::T("CC"), tr!("Sous-titres (touche V)"), bh * 0.84);
             if on {
                 ui.painter().hline(r.rect.shrink2(vec2(10.0, 0.0)).x_range(), r.rect.bottom() - 7.0, Stroke::new(2.0, RED));
             }
@@ -1599,7 +1610,7 @@ impl App {
             }
             rx = vr.left() - 4.0;
             let vi = if self.s.muted || self.s.volume == 0.0 { Ic::Mute } else if self.s.volume < 0.5 { Ic::VolumeLevel(1) } else { Ic::VolumeLevel(2) };
-            if rbtn(ui, &mut rx, "c_mute", Gl::I(vi), "Couper le son (M)", bh * 0.84).clicked() {
+            if rbtn(ui, &mut rx, "c_mute", Gl::I(vi), tr!("Couper le son (M)"), bh * 0.84).clicked() {
                 self.toggle_mute();
             }
         }
@@ -1724,18 +1735,18 @@ impl App {
         let qlabel = self.quality_label();
         const SPEEDS: [f64; 11] = [0.25, 0.5, 0.75, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
         let sleep_opts: [(&str, Option<crate::app::Sleep>); 7] = [
-            ("Désactivée", None),
-            ("15 minutes", Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(15 * 60)))),
-            ("30 minutes", Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(30 * 60)))),
-            ("45 minutes", Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(45 * 60)))),
-            ("1 heure", Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(3600)))),
-            ("2 heures", Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(7200)))),
-            ("Fin de la vidéo", Some(crate::app::Sleep::EndOfVideo)),
+            (tr!("Désactivée"), None),
+            (tr!("15 minutes"), Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(15 * 60)))),
+            (tr!("30 minutes"), Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(30 * 60)))),
+            (tr!("45 minutes"), Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(45 * 60)))),
+            (tr!("1 heure"), Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(3600)))),
+            (tr!("2 heures"), Some(crate::app::Sleep::At(Instant::now() + Duration::from_secs(7200)))),
+            (tr!("Fin de la vidéo"), Some(crate::app::Sleep::EndOfVideo)),
         ];
         let sub_name = |s: &serde_json::Value| -> String {
             let n = s["name"].as_str().unwrap_or("?").to_string();
             if s["translated"].as_bool() == Some(true) {
-                format!("{n} (traduction auto)")
+                tr!("{n} (traduction auto)", n = n)
             } else if s["auto"].as_bool() == Some(true) {
                 format!("{n} (auto)")
             } else {
@@ -1743,8 +1754,8 @@ impl App {
             }
         };
         let sleep_label = match self.sleep {
-            None => "Désactivée".to_string(),
-            Some(crate::app::Sleep::EndOfVideo) => "Fin de la vidéo".to_string(),
+            None => tr!("Désactivée").to_string(),
+            Some(crate::app::Sleep::EndOfVideo) => tr!("Fin de la vidéo").to_string(),
             Some(crate::app::Sleep::At(t)) => format!("{} min", (t.saturating_duration_since(Instant::now()).as_secs() + 59) / 60),
         };
         let n = match kind {
@@ -1769,41 +1780,41 @@ impl App {
                 };
                 match kind {
                     Menu::Gear => {
-                        if menu_row(ui, &p, "Qualité", &qlabel, true).clicked() {
+                        if menu_row(ui, &p, tr!("Qualité"), &qlabel, true).clicked() {
                             page = Some(Menu::Quality);
                         }
-                        if !is_live && menu_row(ui, &p, "Vitesse", &format!("×{}", self.s.speed), true).clicked() {
+                        if !is_live && menu_row(ui, &p, tr!("Vitesse"), &format!("×{}", self.s.speed), true).clicked() {
                             page = Some(Menu::Speed);
                         }
                         if langs.len() > 1 {
-                            let l = langs.iter().find(|l| l.code == cur_lang).map(|l| if l.original { format!("{} (VO)", l.label) } else { l.label.clone() }).unwrap_or_default();
-                            if menu_row(ui, &p, "Langue de l'audio", &l, true).clicked() {
+                            let l = langs.iter().find(|l| l.code == cur_lang).map(|l| if l.original { tr!("{l} (VO)", l = l.label) } else { l.label.clone() }).unwrap_or_default();
+                            if menu_row(ui, &p, tr!("Langue de l'audio"), &l, true).clicked() {
                                 page = Some(Menu::Audio);
                             }
                         }
-                        let sl = sub_sel.and_then(|i| subs.get(i)).map(sub_name).unwrap_or_else(|| if subs.is_empty() { "Aucun".into() } else { "Désactivés".into() });
-                        if menu_row(ui, &p, "Sous-titres", &sl, true).clicked() {
+                        let sl = sub_sel.and_then(|i| subs.get(i)).map(sub_name).unwrap_or_else(|| if subs.is_empty() { tr!("Aucun").into() } else { tr!("Désactivés").into() });
+                        if menu_row(ui, &p, tr!("Sous-titres"), &sl, true).clicked() {
                             page = Some(Menu::Subs);
                         }
-                        if menu_row(ui, &p, "Minuterie", &sleep_label, true).clicked() {
+                        if menu_row(ui, &p, tr!("Minuterie"), &sleep_label, true).clicked() {
                             page = Some(Menu::Sleep);
                         }
-                        if menu_toggle(ui, &p, "Audio seul", audio_only).clicked() {
+                        if menu_toggle(ui, &p, tr!("Audio seul"), audio_only).clicked() {
                             self.set_audio_only(!audio_only);
                         }
-                        if !is_live && menu_toggle(ui, &p, "Lecture en boucle", self.loop_on).clicked() {
+                        if !is_live && menu_toggle(ui, &p, tr!("Lecture en boucle"), self.loop_on).clicked() {
                             self.loop_on = !self.loop_on;
                         }
-                        if menu_toggle(ui, &p, "Mode cinéma (plein écran)", self.s.cinema).clicked() {
+                        if menu_toggle(ui, &p, tr!("Mode cinéma (plein écran)"), self.s.cinema).clicked() {
                             self.s.cinema = !self.s.cinema;
                         }
-                        if menu_row(ui, &p, "Capture d'image", "S", false).clicked() {
+                        if menu_row(ui, &p, tr!("Capture d'image"), "S", false).clicked() {
                             close = true;
                             self.screenshot();
                         }
                     }
                     Menu::Quality => {
-                        if back(ui, "Qualité") {
+                        if back(ui, tr!("Qualité")) {
                             page = Some(Menu::Gear);
                         }
                         if menu_row(ui, &p, &format!("Auto ({})", self.s.quality.label()), if forced.is_none() && !audio_only { "✓" } else { "" }, false).clicked() {
@@ -1817,17 +1828,17 @@ impl App {
                                 close = true;
                             }
                         }
-                        if menu_row(ui, &p, "Audio seul", if audio_only { "✓" } else { "" }, false).clicked() {
+                        if menu_row(ui, &p, tr!("Audio seul"), if audio_only { "✓" } else { "" }, false).clicked() {
                             self.set_audio_only(true);
                             close = true;
                         }
                     }
                     Menu::Speed => {
-                        if back(ui, "Vitesse (mémorisée pour la chaîne)") {
+                        if back(ui, tr!("Vitesse (mémorisée pour la chaîne)")) {
                             page = Some(Menu::Gear);
                         }
                         for r in SPEEDS {
-                            let lbl = if r == 1.0 { "Normale".to_string() } else { format!("×{r}") };
+                            let lbl = if r == 1.0 { tr!("Normale").to_string() } else { format!("×{r}") };
                             if menu_row(ui, &p, &lbl, if self.s.speed == r { "✓" } else { "" }, false).clicked() {
                                 self.set_speed(r);
                                 close = true;
@@ -1835,12 +1846,12 @@ impl App {
                         }
                     }
                     Menu::Audio => {
-                        if back(ui, "Langue de l'audio") {
+                        if back(ui, tr!("Langue de l'audio")) {
                             page = Some(Menu::Gear);
                         }
                         egui::ScrollArea::vertical().max_height(13.0 * 30.0).show(ui, |ui| {
                             for l in &langs {
-                                let t = if l.original { format!("{} (originale)", l.label) } else { l.label.clone() };
+                                let t = if l.original { tr!("{l} (originale)", l = l.label) } else { l.label.clone() };
                                 if menu_row(ui, &p, &t, if cur_lang == l.code { "✓" } else { "" }, false).clicked() {
                                     self.set_lang(&l.code);
                                     close = true;
@@ -1849,10 +1860,10 @@ impl App {
                         });
                     }
                     Menu::Subs => {
-                        if back(ui, "Sous-titres") {
+                        if back(ui, tr!("Sous-titres")) {
                             page = Some(Menu::Gear);
                         }
-                        if menu_row(ui, &p, "Désactivés", if sub_sel.is_none() { "✓" } else { "" }, false).clicked() {
+                        if menu_row(ui, &p, tr!("Désactivés"), if sub_sel.is_none() { "✓" } else { "" }, false).clicked() {
                             self.load_subs(None, true);
                             close = true;
                         }
@@ -1866,7 +1877,7 @@ impl App {
                         });
                     }
                     Menu::Sleep => {
-                        if back(ui, "Minuterie de mise en pause") {
+                        if back(ui, tr!("Minuterie de mise en pause")) {
                             page = Some(Menu::Gear);
                         }
                         for (lbl, v) in sleep_opts {
@@ -1903,8 +1914,8 @@ impl App {
         let pill = Rect::from_min_max(pos2(seek.right() - 92.0, cy - 11.0), pos2(seek.right(), cy + 11.0));
         let pr = ui.interact(pill, Id::new("c_golive"), Sense::click());
         ui.painter().rect_filled(pill, CornerRadius::same(11), if at_live { RED } else if pr.hovered() { p.hover_bg } else { Color32::TRANSPARENT });
-        ui.painter().text(pill.center(), Align2::CENTER_CENTER, "● EN DIRECT", FontId::proportional(11.5), if at_live { Color32::WHITE } else if overlay { Color32::WHITE } else { p.text });
-        if pr.on_hover_text("Revenir au direct").clicked() && !at_live {
+        ui.painter().text(pill.center(), Align2::CENTER_CENTER, tr!("● EN DIRECT"), FontId::proportional(11.5), if at_live { Color32::WHITE } else if overlay { Color32::WHITE } else { p.text });
+        if pr.on_hover_text(tr!("Revenir au direct")).clicked() && !at_live {
             self.live_seek(0.0);
         }
         let bar = Rect::from_min_max(seek.min, pos2(pill.left() - 10.0, seek.max.y));
@@ -1916,7 +1927,7 @@ impl App {
         ui.painter().circle_filled(pos2(x_of(behind), cy), if sr.hovered() { 7.0 } else { 5.5 }, RED);
         if let Some(pos) = sr.hover_pos().or(sr.interact_pointer_pos()) {
             let b = ((track.right() - pos.x) / track.width()).clamp(0.0, 1.0) as f64 * win;
-            let label = if b < 15.0 { "Direct".to_string() } else { format!("−{}", fmt_time(b)) };
+            let label = if b < 15.0 { tr!("Direct").to_string() } else { format!("−{}", fmt_time(b)) };
             let g = galley(ui, &label, FontId::proportional(12.0), Color32::WHITE, 200.0, 1);
             let tip = Rect::from_center_size(pos2(pos.x.clamp(bar.left() + 30.0, bar.right() - 30.0), seek.top() - 14.0), g.size() + vec2(10.0, 6.0));
             ui.painter().rect_filled(tip, CornerRadius::same(5), Color32::from_black_alpha(220));
@@ -2062,16 +2073,16 @@ impl App {
             let g = galley(ui, &title, FontId::proportional(12.0), Color32::WHITE, top.width() - 200.0, 1);
             ui.painter().galley(pos2(top.left() + 8.0, top.center().y - g.size().y / 2.0), g, Color32::WHITE);
             let close = Rect::from_center_size(pos2(top.right() - 16.0, top.center().y), vec2(28.0, 26.0));
-            if icon_btn(ui, close, "m_close", Gl::I(Ic::Close), "Arrêter la vidéo", Color32::WHITE, Color32::from_white_alpha(40)).clicked() {
+            if icon_btn(ui, close, "m_close", Gl::I(Ic::Close), tr!("Arrêter la vidéo"), Color32::WHITE, Color32::from_white_alpha(40)).clicked() {
                 self.stop();
             }
             let back = Rect::from_center_size(pos2(top.right() - 46.0, top.center().y), vec2(28.0, 26.0));
-            if icon_btn(ui, back, "m_back", Gl::I(Ic::ExitMini), "Revenir à la fenêtre (I)", Color32::WHITE, Color32::from_white_alpha(40)).clicked() {
+            if icon_btn(ui, back, "m_back", Gl::I(Ic::ExitMini), tr!("Revenir à la fenêtre (I)"), Color32::WHITE, Color32::from_white_alpha(40)).clicked() {
                 self.toggle_mini();
             }
             let op = Rect::from_min_max(pos2(top.right() - 160.0, top.top() + 8.0), pos2(top.right() - 74.0, top.bottom() - 8.0));
             let mut o = self.s.mini_opacity;
-            let resp = ui.put(op, egui::Slider::new(&mut o, 0.2..=1.0).show_value(false)).on_hover_text("Opacité (Ctrl+molette)");
+            let resp = ui.put(op, egui::Slider::new(&mut o, 0.2..=1.0).show_value(false)).on_hover_text(tr!("Opacité (Ctrl+molette)"));
             if resp.changed() {
                 self.s.mini_opacity = o;
                 self.ops.push(WinOp::Opacity(o));
@@ -2086,7 +2097,7 @@ impl App {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             Frame::new().inner_margin(Margin::symmetric(24, 18)).show(ui, |ui| {
                 ui.set_max_width(720.0);
-                ui.label(RichText::new("Réglages").size(20.0).strong());
+                ui.label(RichText::new(tr!("Réglages")).size(20.0).strong());
                 let card = |ui: &mut Ui, f: &mut dyn FnMut(&mut Ui)| {
                     ui.add_space(10.0);
                     Frame::new().fill(p.side).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(16)).show(ui, |ui| {
@@ -2095,16 +2106,25 @@ impl App {
                     });
                 };
                 card(ui, &mut |ui| {
-                    ui.label(RichText::new("Compte").strong());
+                    ui.horizontal(|ui| {
+                        // toujours les deux mots : on retrouve le réglage même dans la mauvaise langue
+                        ui.label(RichText::new("Langue / Language").strong());
+                        if socle::i18n::setting(ui, &mut self.s.langue) {
+                            self.language_changed();
+                        }
+                    });
+                });
+                card(ui, &mut |ui| {
+                    ui.label(RichText::new(tr!("Compte")).strong());
                     let ok = self.login == Login::Ok;
-                    ui.label(RichText::new(if ok { "Connecté via les cookies du navigateur (stockés dans %LOCALAPPDATA%\\Tube\\cookies.txt, youtube.com uniquement)." } else { "Non connecté." }).color(p.muted));
+                    ui.label(RichText::new(if ok { tr!("Connecté via les cookies du navigateur (stockés dans %LOCALAPPDATA%\\Tube\\cookies.txt, youtube.com uniquement).") } else { tr!("Non connecté.") }).color(p.muted));
                     ui.horizontal(|ui| {
                         for (name, path) in crate::cookies::browser_profiles() {
-                            if ui.button(format!("Reconnecter avec {name}")).clicked() {
+                            if ui.button(tr!("Reconnecter avec {name}", name = name)).clicked() {
                                 self.import_cookies(path, true);
                             }
                         }
-                        if ok && ui.button("Se déconnecter").clicked() {
+                        if ok && ui.button(tr!("Se déconnecter")).clicked() {
                             let _ = std::fs::remove_file(crate::store::cookies_path());
                             *self.api.jar.lock().unwrap() = crate::cookies::Jar::default();
                             self.worker.restart();
@@ -2112,33 +2132,33 @@ impl App {
                             self.feeds.clear();
                         }
                     });
-                    ui.checkbox(&mut self.s.report_history, "Remonter l'historique de visionnage au compte (pour que les recommandations continuent d'apprendre)");
+                    ui.checkbox(&mut self.s.report_history, tr!("Remonter l'historique de visionnage au compte (pour que les recommandations continuent d'apprendre)"));
                 });
                 card(ui, &mut |ui| {
-                    ui.label(RichText::new("Lecture").strong());
+                    ui.label(RichText::new(tr!("Lecture")).strong());
                     ui.horizontal(|ui| {
-                        ui.label("Qualité par défaut :");
+                        ui.label(tr!("Qualité par défaut :"));
                         for q in Quality::ALL {
                             if ui.selectable_label(self.s.quality == q, q.label()).clicked() {
                                 self.s.quality = q;
                             }
                         }
                     });
-                    ui.label(RichText::new("VP9 est préféré (le mieux testé) ; l'AV1 ou le H.264 ne sont pris que s'ils offrent une définition supérieure. Décodage par la carte graphique.").size(12.0).color(p.muted));
-                    ui.checkbox(&mut self.s.autoplay_next, "Lancer la suggestion suivante à la fin d'une vidéo");
-                    ui.checkbox(&mut self.s.hide_shorts, "Masquer les Shorts");
-                    ui.checkbox(&mut self.s.hover_preview, "Aperçu vidéo au survol des vignettes");
-                    ui.checkbox(&mut self.s.hide_watched, "Masquer les vidéos déjà regardées (accueil, abonnements, recherche)");
-                    ui.checkbox(&mut self.s.cinema, "Mode cinéma : en plein écran, les bandes noires prennent les couleurs de l'image (touche C)");
+                    ui.label(RichText::new(tr!("VP9 est préféré (le mieux testé) ; l'AV1 ou le H.264 ne sont pris que s'ils offrent une définition supérieure. Décodage par la carte graphique.")).size(12.0).color(p.muted));
+                    ui.checkbox(&mut self.s.autoplay_next, tr!("Lancer la suggestion suivante à la fin d'une vidéo"));
+                    ui.checkbox(&mut self.s.hide_shorts, tr!("Masquer les Shorts"));
+                    ui.checkbox(&mut self.s.hover_preview, tr!("Aperçu vidéo au survol des vignettes"));
+                    ui.checkbox(&mut self.s.hide_watched, tr!("Masquer les vidéos déjà regardées (accueil, abonnements, recherche)"));
+                    ui.checkbox(&mut self.s.cinema, tr!("Mode cinéma : en plein écran, les bandes noires prennent les couleurs de l'image (touche C)"));
                     ui.horizontal(|ui| {
-                        ui.label("Taille des vignettes");
+                        ui.label(tr!("Taille des vignettes"));
                         ui.add(egui::Slider::new(&mut self.s.card_w, 220.0..=900.0).show_value(false));
-                        ui.label(RichText::new("(ou Ctrl+molette sur la grille)").size(12.0).color(p.muted));
+                        ui.label(RichText::new(tr!("(ou Ctrl+molette sur la grille)")).size(12.0).color(p.muted));
                     });
                 });
                 card(ui, &mut |ui| {
                     ui.label(RichText::new("SponsorBlock").strong());
-                    ui.checkbox(&mut self.s.sponsorblock, "Passer automatiquement les segments signalés par la communauté");
+                    ui.checkbox(&mut self.s.sponsorblock, tr!("Passer automatiquement les segments signalés par la communauté"));
                     ui.horizontal_wrapped(|ui| {
                         for c in crate::sponsor::CATEGORIES {
                             let mut on = self.s.sb_categories.iter().any(|x| x == c);
@@ -2153,30 +2173,32 @@ impl App {
                     });
                 });
                 card(ui, &mut |ui| {
-                    ui.label(RichText::new("Mini-lecteur et raccourcis globaux").strong());
+                    ui.label(RichText::new(tr!("Mini-lecteur et raccourcis globaux")).strong());
                     ui.horizontal(|ui| {
-                        ui.label("Opacité du mini-lecteur :");
-                        ui.add(egui::Slider::new(&mut self.s.mini_opacity, 0.2..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+                        ui.label(tr!("Opacité du mini-lecteur :"));
+                        ui.add(egui::Slider::new(&mut self.s.mini_opacity, 0.2..=1.0).custom_formatter(|v, _| tr!("{v} %", v = format!("{:.0}", v * 100.0))));
                     });
                     ui.add_space(4.0);
                     for (_, _, label) in crate::hotkeys::LIST {
                         let failed = self.hk_failed.iter().any(|f| f == label);
-                        ui.label(RichText::new(if failed { format!("✗ {label} (crochet clavier refusé)") } else { format!("✓ {label}") }).color(if failed { p.del } else { p.text }));
+                        let (k, a) = crate::hotkeys::shown(label);
+                        let line = tr!("{k} : {a}", k = k, a = a);
+                        ui.label(RichText::new(if failed { format!("✗ {line} ({})", tr!("crochet clavier refusé")) } else { format!("✓ {line}") }).color(if failed { p.del } else { p.text }));
                     }
                 });
                 card(ui, &mut |ui| {
-                    ui.label(RichText::new("Outils").strong());
-                    ui.label(RichText::new(format!("yt-dlp {} · mis à jour automatiquement (au plus une fois par 20 h, au démarrage)", self.ytdlp_version.clone().unwrap_or_else(|| "…".into()))).color(p.muted));
+                    ui.label(RichText::new(tr!("Outils")).strong());
+                    ui.label(RichText::new(tr!("yt-dlp {v} · mis à jour automatiquement (au plus une fois par 20 h, au démarrage)", v = self.ytdlp_version.clone().unwrap_or_else(|| "…".into()))).color(p.muted));
                     ui.label(RichText::new(format!("Tube {} · socle {}", env!("CARGO_PKG_VERSION"), socle::VERSION)).color(p.muted));
                     ui.horizontal(|ui| {
-                        if ui.button("Mettre à jour yt-dlp maintenant").clicked() {
+                        if ui.button(tr!("Mettre à jour yt-dlp maintenant")).clicked() {
                             self.check_update();
-                            self.toast("Mise à jour de yt-dlp…");
+                            self.toast(tr!("Mise à jour de yt-dlp…"));
                         }
-                        if ui.button("Ouvrir le dossier de données").clicked() {
+                        if ui.button(tr!("Ouvrir le dossier de données")).clicked() {
                             let _ = std::process::Command::new("explorer.exe").arg(crate::store::dir()).spawn();
                         }
-                        if ui.button("Oublier les reprises").clicked() {
+                        if ui.button(tr!("Oublier les reprises")).clicked() {
                             self.s.positions.clear();
                         }
                     });
@@ -2211,47 +2233,45 @@ impl App {
         }
         let ctx = ui.ctx().clone();
         let mut open = true;
-        egui::Window::new("Raccourcis").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| {
+        egui::Window::new(tr!("Raccourcis")).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| {
             egui::Grid::new("keys").num_columns(2).spacing(vec2(24.0, 4.0)).show(ui, |ui| {
                 let mut rows: Vec<(&str, &str)> = vec![
-                    ("Espace / K", "Lecture / pause"),
+                    (tr!("Espace / K"), tr!("Lecture / pause")),
                     ("J / L", "−10 s / +10 s"),
                     ("← / →", "−5 s / +5 s"),
-                    ("↑ / ↓", "Volume"),
-                    ("M", "Couper le son"),
-                    ("F / double-clic", "Plein écran"),
-                    ("I", "Mini-lecteur"),
-                    ("H", "Demi-écran (toute la hauteur, moitié de la largeur)"),
-                    ("C", "Mode cinéma : bandes noires aux couleurs de l'image"),
-                    (", / .", "Image précédente / suivante (en pause)"),
-                    ("Ctrl+C", "Copier le lien de la vidéo à l'instant courant"),
-                    ("V", "Sous-titres oui / non"),
-                    ("S", "Capture de l'image (Images\\Tube)"),
-                    ("Ctrl+K", "Palette de commandes (tout Tube au clavier)"),
-                    ("Ctrl+Maj+T", "Rouvrir le dernier onglet fermé"),
-                    ("Ctrl+← / Ctrl+→", "Chapitre précédent / suivant (sans chapitres : moments forts)"),
-                    ("Double-clic à gauche / à droite", "−10 s / +10 s (plein écran)"),
-                    ("Clic sur la vidéo", "Lecture / pause"),
-                    ("Ctrl+molette", "Taille des vignettes (accueil) · opacité (mini-lecteur)"),
-                    ("0 … 9", "Aller à 0 %, 10 % … 90 %"),
-                    ("Début", "Recommencer"),
-                    ("Maj+, / Maj+.", "Vitesse − / +"),
-                    ("Maj+N", "Vidéo suivante de la file"),
-                    ("Ctrl+Z", "Annuler le dernier saut SponsorBlock"),
-                    ("Ctrl+1 … 5", "Accueil, Abonnements, Plus tard, Playlists, Historique"),
-                    ("Ctrl+F", "Rechercher (on peut coller un lien YouTube)"),
-                    ("Ctrl+T / Ctrl+W", "Nouvel onglet / fermer l'onglet"),
-                    ("Clic sur une chaîne", "Ouvrir sa page (clic molette : nouvel onglet)"),
-                    ("Ctrl+Tab", "Onglet suivant (Maj : précédent)"),
-                    ("Clic molette", "Ouvrir une vignette dans un nouvel onglet"),
-                    ("Alt+← / souris arrière", "Retour"),
-                    ("F5", "Actualiser"),
-                    ("F2", "Statistiques de lecture"),
+                    ("↑ / ↓", tr!("Volume")),
+                    ("M", tr!("Couper le son")),
+                    (tr!("F / double-clic"), tr!("Plein écran")),
+                    ("I", tr!("Mini-lecteur")),
+                    ("H", tr!("Demi-écran (toute la hauteur, moitié de la largeur)")),
+                    ("C", tr!("Mode cinéma : bandes noires aux couleurs de l'image")),
+                    (", / .", tr!("Image précédente / suivante (en pause)")),
+                    ("Ctrl+C", tr!("Copier le lien de la vidéo à l'instant courant")),
+                    ("V", tr!("Sous-titres oui / non")),
+                    ("S", tr!("Capture de l'image (Images\\Tube)")),
+                    ("Ctrl+K", tr!("Palette de commandes (tout Tube au clavier)")),
+                    (tr!("Ctrl+Maj+T"), tr!("Rouvrir le dernier onglet fermé")),
+                    ("Ctrl+← / Ctrl+→", tr!("Chapitre précédent / suivant (sans chapitres : moments forts)")),
+                    (tr!("Double-clic à gauche / à droite"), tr!("−10 s / +10 s (plein écran)")),
+                    (tr!("Clic sur la vidéo"), tr!("Lecture / pause")),
+                    (tr!("Ctrl+molette"), tr!("Taille des vignettes (accueil) · opacité (mini-lecteur)")),
+                    ("0 … 9", tr!("Aller à 0 %, 10 % … 90 %")),
+                    (tr!("Début"), tr!("Recommencer")),
+                    (tr!("Maj+, / Maj+."), tr!("Vitesse − / +")),
+                    (tr!("Maj+N"), tr!("Vidéo suivante de la file")),
+                    ("Ctrl+Z", tr!("Annuler le dernier saut SponsorBlock")),
+                    ("Ctrl+1 … 5", tr!("Accueil, Abonnements, Plus tard, Playlists, Historique")),
+                    ("Ctrl+F", tr!("Rechercher (on peut coller un lien YouTube)")),
+                    ("Ctrl+T / Ctrl+W", tr!("Nouvel onglet / fermer l'onglet")),
+                    (tr!("Clic sur une chaîne"), tr!("Ouvrir sa page (clic molette : nouvel onglet)")),
+                    ("Ctrl+Tab", tr!("Onglet suivant (Maj : précédent)")),
+                    (tr!("Clic molette"), tr!("Ouvrir une vignette dans un nouvel onglet")),
+                    (tr!("Alt+← / souris arrière"), tr!("Retour")),
+                    ("F5", tr!("Actualiser")),
+                    ("F2", tr!("Statistiques de lecture")),
                 ];
-                for (_, _, l) in crate::hotkeys::LIST {
-                    let (k, v) = l.split_once(" : ").unwrap_or((l, ""));
-                    rows.push((k, v));
-                }
+                let global: Vec<(String, &str)> = crate::hotkeys::LIST.iter().map(|l| crate::hotkeys::shown(l.2)).collect();
+                rows.extend(global.iter().map(|(k, v)| (k.as_str(), *v)));
                 for (k, v) in rows {
                     ui.label(RichText::new(k).monospace().strong());
                     ui.label(v);
@@ -2302,7 +2322,7 @@ impl App {
                     Key::Z => {
                         if let Some(t) = self.watch.as_mut().and_then(|w| w.undo_skip.take()) {
                             self.seek_to(t);
-                            self.toast("Retour avant le segment");
+                            self.toast(tr!("Retour avant le segment"));
                         }
                     }
                     _ => {}
@@ -2342,7 +2362,7 @@ impl App {
                 Key::H if has => self.toggle_half(),
                 Key::C if has => {
                     self.s.cinema = !self.s.cinema;
-                    self.toast(if self.s.cinema { "Mode cinéma activé (plein écran)" } else { "Mode cinéma désactivé" });
+                    self.toast(if self.s.cinema { tr!("Mode cinéma activé (plein écran)") } else { tr!("Mode cinéma désactivé") });
                 }
                 Key::S if has => self.screenshot(),
                 Key::V if has => self.toggle_subs(),
@@ -2382,16 +2402,16 @@ impl App {
         let w = self.watch.as_ref()?;
         let pl = w.player.as_ref()?;
         let (r, d) = pl.stats();
-        Some(format!(
-            "{} · {}×{} · vidéo {} · son {} · tampon {:.0} s · {} images, {} perdues",
-            self.quality_label(),
-            pl.size.0,
-            pl.size.1,
-            w.video_fmt.as_ref().map(|f| format!("{} {:.0} kb/s", f.codec, f.tbr)).unwrap_or_default(),
-            w.audio_fmt.as_ref().map(|f| format!("{} {:.0} kb/s", f.codec, f.tbr)).unwrap_or_default(),
-            pl.buffered_ahead(),
-            r,
-            d
+        let fmt = |f: &Option<crate::app::Fmt>| f.as_ref().map(|f| format!("{} {:.0} kb/s", f.codec, f.tbr)).unwrap_or_default();
+        Some(tr!(
+            "{q} · {w}×{h} · vidéo {v} · son {a} · tampon {b} s · {f}",
+            q = self.quality_label(),
+            w = pl.size.0,
+            h = pl.size.1,
+            v = fmt(&w.video_fmt),
+            a = fmt(&w.audio_fmt),
+            b = format!("{:.0}", pl.buffered_ahead()),
+            f = tr!("{r} images, {d} perdues", r = r, d = d)
         ))
     }
 }
@@ -2406,7 +2426,7 @@ fn group(n: u64) -> String {
     let mut o = String::new();
     for (i, c) in s.chars().enumerate() {
         if i > 0 && (s.len() - i) % 3 == 0 {
-            o.push('\u{202F}');
+            o.push(if socle::i18n::current() == "fr" { '\u{202F}' } else { ',' });
         }
         o.push(c);
     }

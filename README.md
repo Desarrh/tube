@@ -3,9 +3,15 @@
 **A lightweight native YouTube client for Windows, written in Rust, signed in to your own account.**
 Your personalised home feed, subscriptions, Watch later, playlists, history and search. Playback goes up to 4K with GPU decoding, and there is an always-on-top mini-player. Watch history is reported back to your account, so recommendations keep learning.
 
-> The user interface is in **French** (the author's language). This README is in English.
+> The interface is available in **English** and **French**; see [Language](#language).
 
 **Download:** [Tube.exe](https://github.com/Desarrh/tube/releases/latest/download/Tube.exe) (latest release, Windows 10/11 x64), or the same file zipped from the [releases page](https://github.com/Desarrh/tube/releases/latest). It is a single executable: nothing else needs to sit next to it (no mpv, no ffmpeg, no yt-dlp file). See *Install and first run* for what it sets up by itself on first start.
+
+## Language
+
+Tube speaks English and French. It follows the Windows display language: French if Windows is in French, English otherwise. To pick one yourself, use **Settings → Language**, or press Ctrl+K and run *Language: Français*. The change applies right away, no restart needed. Titles, view counts and search suggestions coming from YouTube follow the same language.
+
+The English text lives in [`lang/en.txt`](lang/en.txt), one line per string (`French = English`), and is compiled into the exe.
 
 ## Why
 
@@ -38,9 +44,9 @@ Measured with the same video (Big Buck Bunny, 1440p60) on an i9-9900K + RTX 3070
 Requirements: Windows 10/11 x64, **Python 3** installed on the machine (used only to run yt-dlp), and the *VP9 Video Extensions* / *AV1 Video Extension* from the Microsoft Store. Video decoding uses Windows' own Media Foundation: there is no mpv or ffmpeg.
 
 1. Download [Tube.exe](https://github.com/Desarrh/tube/releases/latest/download/Tube.exe) and put it anywhere (or build it, see below). On first start it creates `%LOCALAPPDATA%\Tube\bin`, with a Python venv where it installs yt-dlp, and `deno.exe` (pinned version, SHA-256 checked). This takes about a minute and needs an Internet connection; nothing has to be placed next to the exe.
-2. Click **« Se connecter avec Opera GX »** (Opera, Chrome and Edge are also detected). Tube copies the browser's **youtube.com** cookies to `%LOCALAPPDATA%\Tube\cookies.txt` (never the google.com ones, which would open the rest of the Google account). No password is ever typed or read.
-   - Chromium browsers lock their cookie file while they run. Tube never interrupts the browser on its own: when the file is locked and the session has expired, a banner offers **Reconnecter** (Tube stops the browser's *network service* child process, copies the file within ~40 ms, and the browser restarts the service by itself: about a 1 s network hiccup).
-   - Better: start Opera GX with `--disable-features=LockProfileCookieDatabase`, and the cookies can be read at any time without interrupting anything. `Tube.exe --opera-drapeau` (or the banner's **Réappliquer le réglage d'Opera** button, or `scripts\opera-drapeau.ps1`) adds that flag to Opera GX's shortcuts and to its Windows autostart entry. It changes nothing if the flag is already there, and backs up every shortcut or value before changing it. Run it again after an Opera update that recreates its shortcuts.
+2. Click **Sign in with Opera GX** (Opera, Chrome and Edge are also detected). Tube copies the browser's **youtube.com** cookies to `%LOCALAPPDATA%\Tube\cookies.txt` (never the google.com ones, which would open the rest of the Google account). No password is ever typed or read.
+   - Chromium browsers lock their cookie file while they run. Tube never interrupts the browser on its own: when the file is locked and the session has expired, a banner offers **Reconnect** (Tube stops the browser's *network service* child process, copies the file within ~40 ms, and the browser restarts the service by itself: about a 1 s network hiccup).
+   - Better: start Opera GX with `--disable-features=LockProfileCookieDatabase`, and the cookies can be read at any time without interrupting anything. `Tube.exe --opera-drapeau` (or the banner's **Reapply Opera fix** button, or `scripts\opera-drapeau.ps1`) adds that flag to Opera GX's shortcuts and to its Windows autostart entry. It changes nothing if the flag is already there, and backs up every shortcut or value before changing it. Run it again after an Opera update that recreates its shortcuts.
    - Browsers rotate session cookies, so Tube re-imports them automatically at startup when its copy is older than 30 minutes, and when YouTube reports the session as signed out (at most once every 10 minutes). These automatic imports never stop anything: they only copy the file when it is not locked.
 3. yt-dlp updates itself (`pip -U`) when Tube starts, if the last check is more than 20 hours old. deno is pinned to one version and its download is checked against a SHA-256.
 
@@ -55,19 +61,19 @@ Build from source: `cargo build --release`, which produces `target\release\tube.
 - **Live streams** play from the live edge. The fast extraction (no HLS) finds no format for a live, so the worker retries with the `mweb` client. They use HLS through a custom byte stream, with the `mweb` client because it serves muxed audio and video.
 - **Hover preview**: after 0.65 s on a thumbnail, a muted 480p preview plays inside it. It can be turned off in the settings.
 - **Channels**: click a channel name to open its videos; middle-click opens it in a new tab.
-- The right-click menu also offers *Pas intéressé* and *Ne pas recommander la chaîne*, which send the same feedback as the website.
+- The right-click menu also offers *Not interested* and *Don't recommend channel*, which send the same feedback as the website.
 - Tabs are restored at the next start, and Ctrl+Shift+T reopens a closed tab.
 - **Faster start**: the first videos of the page you are on are extracted in advance (one at a time, clicks first). Hovering a thumbnail for 0.2 s starts its extraction and also downloads the first blocks of the video and audio streams. A click on a prefetched video starts playing in about 0.8 s, against 4–6 s before. Extraction itself takes 2.5–4 s; the faster alternatives (a single client, `player_skip`) were measured but return no usable formats today.
 - **Cinema mode** (key C): in full screen and half screen, the black bars take on the colours of the picture's edges. They are sampled 4 times per second, smoothed, and drawn as a gradient fading to black.
 - When playback is paused, the frame is shown in dimmed black and white with a pause symbol. While buffering, it keeps its colours and shows a spinner.
-- The home page starts with a *Reprendre* row of videos you have started.
+- The home page starts with a *Resume* row of videos you have started.
 - **Audio only** (in the quality menu) downloads no video, which suits music. The background is a real full-quality frame of the video: the last one shown, or one decoded at about 1 s in the background (the HD thumbnail until then).
 - `,` / `.` step one frame back or forward, and Ctrl+C copies a `youtu.be` link at the current time.
 - **⚙ menu** in the player: quality, speed, audio language, subtitles, sleep timer, audio only, loop, cinema mode and screenshot. Sub-pages work like YouTube's, and a badge shows 4K / QHD / HD.
-- **Subtitles** (key V or the CC button): manual tracks, automatic ones and **automatic translation into French**. They are drawn on a dark band over the video, and the last language you chose is reused.
+- **Subtitles** (key V or the CC button): manual tracks, automatic ones and **automatic translation into French or English**. They are drawn on a dark band over the video, and the last language you chose is reused.
 - **Speed remembered per channel**: for example ×1.5 for a podcast and ×1 for music.
 - **Music mode** (audio only): the thumbnail stays in colour, with a live spectrum of the sound. Windows 11 *process loopback* captures only Tube's audio, not other apps.
-- **Live rewind**: a seek bar covers about the last 35 minutes, with an *EN DIRECT* button to jump back. The mweb playlist only lists 30 s, so older segments are addressed through their `sq` number. Resuming after a long pause restarts at the same delay.
+- **Live rewind**: a seek bar covers about the last 35 minutes, with a *LIVE* button to jump back. The mweb playlist only lists 30 s, so older segments are addressed through their `sq` number. Resuming after a long pause restarts at the same delay.
 - **Windows media controls**: the keyboard media keys (play/pause, next, previous) work from anywhere. Title, channel and thumbnail appear in Windows' media panel.
 - **S** saves the current frame to `Images\Tube`.
 - **Streaming under YouTube's random throttling**: googlevideo throttles some requests to about 100 KB/s, chosen at random, and caps some responses at about 1 MB.
@@ -90,10 +96,10 @@ Build from source: `cargo build --release`, which produces `target\release\tube.
 - **Full screen**: the controls overlay hides itself after 2.5 s, along with the cursor.
 - **Global shortcuts Win+Alt** work while you code or play. They are intercepted only while a video is loaded; otherwise Windows keeps its own Win+Alt shortcuts.
 - **SponsorBlock** uses a hashed-prefix query, so the server never learns which video you watch. Ctrl+Z jumps back before the segment.
-- **Tabs**: middle-click a thumbnail, or right-click → *Ouvrir dans un nouvel onglet*. Ctrl+T / Ctrl+W / Ctrl+Tab work too. Only one video plays at a time: switching to a video tab plays that video, and every video resumes where it was left.
+- **Tabs**: middle-click a thumbnail, or right-click → *Open in new tab*. Ctrl+T / Ctrl+W / Ctrl+Tab work too. Only one video plays at a time: switching to a video tab plays that video, and every video resumes where it was left.
 - The right-click menu on a thumbnail can also play a video next, add it to the queue, or save it to *Watch later* on your account.
 - When playback is paused, the last frame is shown greyed out with a pause symbol. While the network is buffering, a spinner shows instead.
-- Playback keeps running while you browse or when the window is minimised. The sidebar card *« En cours »* shows the current video.
+- Playback keeps running while you browse or when the window is minimised. The sidebar's *Now playing* card shows the current video.
 - If playback recovers from expired URLs or stalls, Tube re-extracts the streams and resumes at the same position.
 
 ### Shortcuts

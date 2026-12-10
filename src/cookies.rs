@@ -288,14 +288,14 @@ fn proc_info(pid: u32) -> Option<(String, u32)> {
 pub const LOCKED: &str = "cookies du navigateur verrouillés";
 
 pub fn copy_profile(profile: &Path, dst: &Path, allow_kill: bool) -> Result<String, String> {
-    let src = cookie_file(profile).ok_or("fichier de cookies introuvable")?;
+    let src = cookie_file(profile).ok_or_else(|| socle::tr!("fichier de cookies introuvable").to_string())?;
     let _ = std::fs::remove_dir_all(dst);
     let net = dst.join("Default").join("Network");
     std::fs::create_dir_all(&net).map_err(|e| e.to_string())?;
     std::fs::copy(profile.join("Local State"), dst.join("Local State")).map_err(|e| format!("Local State : {e}"))?;
     let target = net.join("Cookies");
     if std::fs::copy(&src, &target).is_ok() {
-        return Ok("copie directe, sans rien arrêter".into());
+        return Ok(socle::tr!("copie directe, sans rien arrêter").into());
     }
     if !allow_kill {
         return Err(LOCKED.into());
@@ -306,7 +306,7 @@ pub fn copy_profile(profile: &Path, dst: &Path, allow_kill: bool) -> Result<Stri
         let parent_exe = proc_info(parent).map(|p| p.0).unwrap_or_default();
         // le processus principal a pour parent l'Explorateur : on ne touche qu'aux enfants du navigateur
         if !parent_exe.eq_ignore_ascii_case(&exe) {
-            return Err(format!("le fichier est tenu par le processus principal de {exe} : ferme le navigateur puis réessaie"));
+            return Err(socle::tr!("le fichier est tenu par le processus principal de {exe} : ferme le navigateur puis réessaie", exe = exe));
         }
         unsafe {
             use windows::Win32::System::Threading::*;
@@ -315,7 +315,7 @@ pub fn copy_profile(profile: &Path, dst: &Path, allow_kill: bool) -> Result<Stri
                 let _ = windows::Win32::Foundation::CloseHandle(h);
             }
         }
-        note = format!("service réseau de {exe} relancé");
+        note = socle::tr!("service réseau de {exe} relancé", exe = exe);
     }
     let t0 = std::time::Instant::now();
     while t0.elapsed().as_millis() < 2500 {
@@ -324,7 +324,7 @@ pub fn copy_profile(profile: &Path, dst: &Path, allow_kill: bool) -> Result<Stri
         }
         std::thread::sleep(std::time::Duration::from_millis(3));
     }
-    Err("impossible de copier les cookies (fichier verrouillé)".into())
+    Err(socle::tr!("impossible de copier les cookies (fichier verrouillé)").into())
 }
 
 #[cfg(test)]
