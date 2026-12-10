@@ -1,5 +1,7 @@
 # Tube
 
+**[⬇ Télécharger Tube.exe](https://github.com/Desarrh/tube/releases/latest/download/Tube.exe)** · **[⬇ Download Tube.exe](https://github.com/Desarrh/tube/releases/latest/download/Tube.exe)**
+
 **A lightweight native YouTube client for Windows, written in Rust, signed in to your own account.**
 Your personalised home feed, subscriptions, Watch later, playlists, history and search. Playback goes up to 4K with GPU decoding, and there is an always-on-top mini-player. Watch history is reported back to your account, so recommendations keep learning.
 
@@ -9,7 +11,7 @@ Your personalised home feed, subscriptions, Watch later, playlists, history and 
 
 ## Language
 
-Tube speaks English and French. It follows the Windows display language: French if Windows is in French, English otherwise. To pick one yourself, use **Settings → Language**, or press Ctrl+K and run *Language: Français*. The change applies right away, no restart needed. Titles, view counts and search suggestions coming from YouTube follow the same language.
+Tube speaks English and French. It follows your Windows regional format first, then the display language, and falls back to English. To pick one yourself, use **Settings → Language**, or press Ctrl+K and run *Language: Français*. The change applies right away, no restart needed. Titles, view counts and search suggestions coming from YouTube follow the same language.
 
 The English text lives in [`lang/en.txt`](lang/en.txt), one line per string (`French = English`), and is compiled into the exe.
 
