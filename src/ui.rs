@@ -309,7 +309,8 @@ impl App {
         self.draw_tabs(ui);
         self.draw_reconnect(ui);
         self.draw_status(ui);
-        if matches!(self.login, Login::Need | Login::Importing) && self.view != View::Settings {
+        // sans compte, la recherche, les chaînes et la lecture restent accessibles
+        if matches!(self.login, Login::Need | Login::Importing) && matches!(self.view, View::Home | View::Subs | View::Later | View::Playlists | View::History) {
             egui::CentralPanel::default().frame(Frame::new().fill(p.surface)).show(ui, |ui| self.draw_login(ui));
             return;
         }
@@ -1041,9 +1042,25 @@ impl App {
             });
         }
         if items.is_empty() && !loading && error.is_none() {
+            // accueil ou abonnements vides avec un compte : c'est la session qui a expiré
+            let expired = self.login == Login::Ok && matches!(v, View::Home | View::Subs) && self.anon_feeds.iter().any(|k| k == key);
+            let mut go = false;
             Frame::new().inner_margin(Margin::symmetric(22, 10)).show(ui, |ui| {
-                ui.label(RichText::new(tr!("Rien à afficher ici.")).color(p.muted));
+                if !expired {
+                    ui.label(RichText::new(tr!("Rien à afficher ici.")).color(p.muted));
+                    return;
+                }
+                ui.label(RichText::new(tr!("Ta session YouTube a expiré, voilà pourquoi la page est vide.")).size(16.0));
+                ui.add_space(8.0);
+                go = ui.add(egui::Button::new(RichText::new(tr!("Reconnecter maintenant")).strong().color(p.on_accent)).fill(p.accent).min_size(vec2(240.0, 36.0))).clicked();
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr!("coupe le réseau d'Opera ~1 s")).size(12.0).color(p.muted));
             });
+            if go {
+                if let Some((_, path)) = crate::cookies::browser_profiles().into_iter().next() {
+                    self.import_cookies(path, true);
+                }
+            }
             return;
         }
         let gap = 18.0;
@@ -1169,7 +1186,11 @@ impl App {
         // titre, chaîne, description
         let info = Rect::from_min_max(pos2(left.left(), bar.bottom() + 6.0), left.max);
         let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(info).layout(Layout::top_down(Align::Min)));
-        egui::ScrollArea::vertical().id_salt("watch_info").auto_shrink([false, false]).show(&mut cui, |ui| {
+        let mut info_scroll = egui::ScrollArea::vertical().id_salt("watch_info").auto_shrink([false, false]);
+        if self.dbg_comments {
+            info_scroll = info_scroll.vertical_scroll_offset(120.0);
+        }
+        info_scroll.show(&mut cui, |ui| {
             let mut chan = None;
             let Some(wt) = self.watch.as_mut() else { return };
             ui.label(RichText::new(&wt.item.title).size(19.0).strong());
@@ -1200,6 +1221,8 @@ impl App {
                     ui.label(RichText::new(tr!("· SponsorBlock : {n} segment|· SponsorBlock : {n} segments", n = wt.sponsors.len())).color(SB));
                 }
             });
+            self.draw_actions(ui);
+            let Some(wt) = self.watch.as_mut() else { return };
             if let Some(e) = &wt.error {
                 ui.add_space(6.0);
                 ui.label(RichText::new(e).color(p.del));
@@ -1239,6 +1262,7 @@ impl App {
             if let Some(t) = seek {
                 self.seek_to(t);
             }
+            self.draw_comments(ui);
             if let Some((id, name, tab)) = chan {
                 self.open_channel(&id, &name, tab);
             }

@@ -19,6 +19,10 @@ fn agent() -> &'static ureq::Agent {
         ureq::Agent::config_builder()
             // délais courts : une requête figée ou bridée est abandonnée et relancée (nouvelle
             // connexion) ; la durée totale de chaque requête dépend de sa taille (voir stream_range)
+            // vidéo + son + préchargements : sans assez de connexions gardées, Windows finit par
+            // refuser d'en ouvrir de nouvelles (erreur 10048)
+            .max_idle_connections(32)
+            .max_idle_connections_per_host(16)
             .timeout_connect(Some(std::time::Duration::from_secs(3)))
             .timeout_recv_response(Some(std::time::Duration::from_secs(4)))
             .user_agent(crate::api::UA)

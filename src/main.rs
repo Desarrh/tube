@@ -9,6 +9,7 @@ mod live;
 mod opera;
 mod viz;
 mod smtc;
+mod social;
 mod http;
 mod mp4;
 mod player;
@@ -438,6 +439,18 @@ impl Runner {
                     store::log(&format!("après Ctrl+→ : {:?} ({}) · chapitres {ch} · moments forts {hl:?}", app.player().map(|p| p.time()), app.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default()));
                 }
                 "autoplay" => app.s.autoplay_next = true,
+                // compte : uniquement avec la fausse API (TUBE_API), voir Api::post
+                "login" => app.login = app::Login::Ok,
+                "like" => app.rate(arg.parse().unwrap_or(1)),
+                "subscribe" => app.toggle_subscribe(),
+                "comment" => {
+                    if let Some(w) = app.watch.as_mut() {
+                        w.social.draft = arg.to_string();
+                    }
+                    app.publish_comment();
+                }
+                "bottom" => app.dbg_comments = true,
+                "list" => app.go(app::View::Playlist(arg.to_string(), arg.to_string())),
                 "reconnect" => app.reconnect = true,
                 "sugglog" => store::log(&format!("suggestions : {:?}", app.search_state.suggestions.iter().map(|s| s.text.clone()).collect::<Vec<_>>())),
                 "palette" => app.palette.open_with(arg.to_string()),

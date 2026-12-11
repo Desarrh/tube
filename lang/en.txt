@@ -337,3 +337,20 @@ Alt+← / souris arrière = Alt+← / mouse Back button
 Retour = Back
 Actualiser = Refresh
 Statistiques de lecture = Playback stats
+
+# --- J'aime, abonnement, commentaires ---
+J'aime = Like
+Je n'aime pas = Dislike
+S'abonner = Subscribe
+Abonné ✓ = Subscribed ✓
+Connecte ton compte pour faire ça. = Sign in to do this.
+YouTube a refusé : {e} = YouTube rejected that: {e}
+Commentaire publié = Comment posted
+Toi = You
+Commentaires = Comments
+Ajouter un commentaire… = Add a comment…
+Publier = Post
+{n} réponse|{n} réponses = {n} reply|{n} replies
+Plus de commentaires = More comments
+Ta session YouTube a expiré, voilà pourquoi la page est vide. = Your YouTube session expired, which is why this page is empty.
+Reconnecter maintenant = Reconnect now

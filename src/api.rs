@@ -104,7 +104,7 @@ fn thumb(v: &Value) -> Option<String> {
     }
 }
 
-fn find<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+pub fn find<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
         Value::Object(m) => m.get(key).or_else(|| m.values().find_map(|x| find(x, key))),
         Value::Array(a) => a.iter().find_map(|x| find(x, key)),
@@ -245,7 +245,7 @@ fn walk(v: &Value, out: &mut Page) {
                     // publicités et blocs sans intérêt
                     "adSlotRenderer" | "promotedSparklesWebRenderer" | "searchPyvRenderer" | "brandVideoShelfRenderer" | "statementBannerRenderer" | "miniGameCardViewModel" | "topbar" | "frameworkUpdates" => {}
                     "lockupViewModel" => out.items.extend(lockup(x)),
-                    "videoRenderer" | "gridVideoRenderer" | "playlistVideoRenderer" | "compactVideoRenderer" => out.items.extend(renderer(x)),
+                    "videoRenderer" | "gridVideoRenderer" | "playlistVideoRenderer" | "playlistPanelVideoRenderer" | "compactVideoRenderer" => out.items.extend(renderer(x)),
                     "shortsLockupViewModel" => {
                         let id = x["onTap"]["innertubeCommand"]["reelWatchEndpoint"]["videoId"].as_str().or_else(|| find(x, "videoId").and_then(|v| v.as_str()));
                         if let Some(id) = id {
@@ -328,7 +328,11 @@ impl Api {
 
     pub fn post(&self, endpoint: &str, mut body: Value) -> Result<Value, String> {
         body["context"] = json!({"client": {"clientName": "WEB", "clientVersion": CLIENT_VERSION, "hl": socle::i18n::current(), "gl": if socle::i18n::current() == "fr" { "FR" } else { "US" }, "timeZone": "Europe/Paris"}});
-        let url = format!("{ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false");
+        let fake = std::env::var("TUBE_API").ok().filter(|u| crate::store::test_mode() && u.starts_with("http://127.0.0.1:"));
+        if crate::store::test_mode() && fake.is_none() && writes(endpoint) {
+            return Err("mode test : écriture bloquée".into());
+        }
+        let url = format!("{}/youtubei/v1/{endpoint}?prettyPrint=false", fake.as_deref().unwrap_or(ORIGIN));
         let mut resp = self.headers(self.agent.post(&url)).send(body.to_string()).map_err(|e| socle::tr!("réseau : {e}", e = e))?;
         self.absorb(&resp);
         let status = resp.status().as_u16();
@@ -340,6 +344,10 @@ impl Api {
     }
 
     pub fn browse(&self, browse_id: &str) -> Result<Page, String> {
+        // les Mix n'ont pas de page : leur liste vient du panneau de lecture
+        if let Some(mix) = browse_id.strip_prefix("VL").filter(|id| id.starts_with("RD")) {
+            return self.post("next", json!({"playlistId": mix})).map(|v| parse(find(&v, "playlist").unwrap_or(&Value::Null)));
+        }
         self.post("browse", json!({"browseId": browse_id})).map(|v| {
             if let Some(d) = std::env::var_os("TUBE_DUMP_BROWSE") {
                 let _ = std::fs::write(std::path::Path::new(&d).join(format!("{browse_id}.json")), serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -371,12 +379,13 @@ impl Api {
         self.post("search", json!({"continuation": token})).map(|v| parse(&v))
     }
     /// Suggestions affichées à côté de la vidéo.
-    pub fn related(&self, video_id: &str) -> Result<Page, String> {
+    /// La même réponse porte l'état du compte (j'aime, abonnement, jeton des commentaires).
+    pub fn related(&self, video_id: &str) -> Result<(Page, crate::social::Social), String> {
         let v = self.post("next", json!({"videoId": video_id}))?;
         let sec = find(&v, "secondaryResults").cloned().unwrap_or(Value::Null);
         let mut p = parse(&sec);
         p.items.retain(|i| i.id != video_id);
-        Ok(p)
+        Ok((p, crate::social::parse_social(&v)))
     }
     /// Adresses de suivi de lecture (historique) du lecteur web, avec le compte.
     pub fn tracking(&self, video_id: &str) -> Result<Tracking, String> {
@@ -426,6 +435,11 @@ impl Api {
         let s = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
         serde_json::from_str(&s).map_err(|e| e.to_string())
     }
+}
+
+/// Requêtes qui modifient le compte.
+fn writes(endpoint: &str) -> bool {
+    ["like/", "subscription/", "comment/", "feedback", "browse/edit_playlist"].iter().any(|p| endpoint.starts_with(p))
 }
 
 pub fn urlenc(s: &str) -> String {

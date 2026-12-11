@@ -56,6 +56,7 @@ Build from source: `cargo build --release`, which produces `target\release\tube.
 
 ## Features
 
+- **Like, dislike, subscribe and comment** from your account, right under the video. Comments load below the description.
 - Home (personalised), Subscriptions, Watch later, Playlists, History and search. Pasting a YouTube link plays it directly. Feeds scroll infinitely, ads are filtered out and Shorts can be hidden.
 - Quality up to 4K (VP9 preferred, AV1/H.264 when they offer more), a quality menu, speed 0.25–3×, chapters on the seek bar, and SponsorBlock segments shown in green.
 - Hovering the seek bar shows a preview frame, taken from YouTube's storyboards.

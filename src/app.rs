@@ -87,6 +87,9 @@ pub enum Msg {
     Feed(String, Result<Page, String>, bool),
     Extracted(String, Result<Value, String>),
     Related(String, Vec<Item>),
+    Social(String, crate::social::Social),
+    Comments(String, Result<crate::social::Comments, String>, bool),
+    Action(String, crate::social::Action, Result<(), String>),
     Tracking(String, Tracking),
     Sponsor(String, Vec<Seg>),
     Cookies(Result<String, String>),
@@ -184,6 +187,8 @@ pub struct Watch {
     pub live_tick: Instant,
     pub error: Option<String>,
     pub related: Vec<Item>,
+    /// j'aime, abonnement, commentaires
+    pub social: crate::social::State,
     pub sponsors: Vec<Seg>,
     pub skipped: HashSet<usize>,
     pub tracking: Option<Tracking>,
@@ -255,7 +260,7 @@ pub struct App {
     /// Dernière nouvelle tentative de reconnexion automatique pendant que le bandeau est affiché
     auto_reco_try: Instant,
     /// Pages chargées pendant que YouTube nous voyait déconnecté : rechargées après reconnexion
-    anon_feeds: Vec<String>,
+    pub anon_feeds: Vec<String>,
     /// session expirée et copie silencieuse impossible : bandeau « Reconnecter »
     pub reconnect: bool,
     pub toast: Option<(String, Instant)>,
@@ -294,6 +299,8 @@ pub struct App {
     pub still_after: Instant,
     /// test : défilement automatique de la grille (points par image)
     pub dbg_scroll: (f32, f32),
+    /// test : descendre jusqu'aux commentaires
+    pub dbg_comments: bool,
     /// Mesure : page affichée (clé, depuis) jusqu'à ce que toutes ses miniatures visibles soient prêtes
     pub page_t: Option<(String, Instant)>,
     /// Miniatures visibles pas encore prêtes, comptées pendant l'image
@@ -602,6 +609,7 @@ impl App {
             audio_bg_asked: String::new(),
             still_after: Instant::now(),
             dbg_scroll: (0.0, 0.0),
+            dbg_comments: false,
             page_t: None,
             thumbs_missing: 0,
             preview: None,
@@ -1156,7 +1164,8 @@ impl App {
     /// `prio` : 0 = clic, 1 = survol, 2 = préchargement. Une demande urgente pour une vidéo déjà
     /// en file avec une priorité plus basse est renvoyée en tête (le worker réutilise le résultat).
     pub fn extract_prio(&mut self, id: &str, prio: u8) {
-        if self.cached(id).is_some() || self.setup != Setup::Done {
+        // (une playlist ou un Mix survolé n'a rien à extraire : un identifiant de vidéo fait 11 caractères)
+        if id.len() != 11 || self.cached(id).is_some() || self.setup != Setup::Done {
             return;
         }
         if let Some(p) = self.extracting_prio.get(id) {
@@ -1270,6 +1279,7 @@ impl App {
             live_tick: Instant::now(),
             error: None,
             related: vec![],
+            social: Default::default(),
             sponsors: vec![],
             skipped: HashSet::new(),
             tracking: None,
@@ -1310,7 +1320,8 @@ impl App {
             if sb {
                 let _ = tx.send(Msg::Sponsor(id.clone(), crate::sponsor::fetch(&api, &id, &cats)));
             }
-            if let Ok(p) = api.related(&id) {
+            if let Ok((p, social)) = api.related(&id) {
+                let _ = tx.send(Msg::Social(id.clone(), social));
                 let _ = tx.send(Msg::Related(id.clone(), p.items));
             }
             ctx.request_repaint();
@@ -1955,7 +1966,8 @@ impl App {
     // ---------- Boucle ----------
     /// Logique périodique (messages des fils, lecteur, SponsorBlock, sauvegardes). Renvoie le délai souhaité avant le prochain passage.
     pub fn tick(&mut self) -> Option<Duration> {
-        if self.reconnect && self.browser_locked && self.auto_reco_try.elapsed() > Duration::from_secs(60) {
+        // (toutes les 5 s : dès que l'utilisateur quitte son navigateur pour Tube, on reconnecte)
+        if self.reconnect && self.browser_locked && self.auto_reco_try.elapsed() > Duration::from_secs(5) {
             self.auto_reco_try = Instant::now();
             self.auto_reconnect(false);
         }
@@ -2330,6 +2342,13 @@ impl App {
                     w.related = items.into_iter().filter(|i| !(hide && i.short)).collect();
                 }
             }
+            Msg::Social(id, s) => {
+                if let Some(w) = self.watch.as_mut().filter(|w| w.item.id == id) {
+                    w.social.info = Some(s);
+                }
+            }
+            Msg::Comments(id, r, more) => self.comments_loaded(id, r, more),
+            Msg::Action(id, a, r) => self.action_done(id, a, r),
             Msg::Tracking(id, t) => {
                 if let Some(w) = self.watch.as_mut().filter(|w| w.item.id == id) {
                     w.tracking = Some(t);

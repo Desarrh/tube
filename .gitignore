@@ -1,5 +1,6 @@
 /target
 /dist
+/maquettes/
 /.cargo/
 /sauvegarde-raccourcis-opera/
 *.migre
