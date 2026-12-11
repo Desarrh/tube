@@ -354,3 +354,12 @@ Publier = Post
 Plus de commentaires = More comments
 Ta session YouTube a expiré, voilà pourquoi la page est vide. = Your YouTube session expired, which is why this page is empty.
 Reconnecter maintenant = Reconnect now
+
+# --- Refonte et DeArrow ---
+Revenir au titre DeArrow = Show the DeArrow title again
+Voir le titre et la miniature d'origine = Show the original title and thumbnail
+DeArrow : titres et miniatures moins racoleurs, proposés par la communauté = DeArrow: less clickbaity titles and thumbnails, suggested by the community
+Désactiver DeArrow = Turn off DeArrow
+Activer DeArrow = Turn on DeArrow
+↗ Partager = ↗ Share
+🕒 Plus tard = 🕒 Watch later

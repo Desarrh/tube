@@ -3,7 +3,9 @@
 
 mod api;
 mod app;
+mod chrome;
 mod cookies;
+mod dearrow;
 mod hotkeys;
 mod live;
 mod opera;
@@ -440,7 +442,12 @@ impl Runner {
                 }
                 "autoplay" => app.s.autoplay_next = true,
                 // compte : uniquement avec la fausse API (TUBE_API), voir Api::post
-                "login" => app.login = app::Login::Ok,
+                "login" => {
+                    app.login = app::Login::Ok;
+                    app.show_cached_home();
+                    app.load_channels();
+                    app.refresh();
+                }
                 "like" => app.rate(arg.parse().unwrap_or(1)),
                 "subscribe" => app.toggle_subscribe(),
                 "comment" => {
@@ -450,6 +457,12 @@ impl Runner {
                     app.publish_comment();
                 }
                 "bottom" => app.dbg_comments = true,
+                "original" => {
+                    if let Some(id) = app.watch.as_ref().map(|w| w.item.id.clone()) {
+                        app.toggle_original(&id);
+                    }
+                }
+                "dearrow" => app.s.dearrow = arg != "0",
                 "list" => app.go(app::View::Playlist(arg.to_string(), arg.to_string())),
                 "reconnect" => app.reconnect = true,
                 "sugglog" => store::log(&format!("suggestions : {:?}", app.search_state.suggestions.iter().map(|s| s.text.clone()).collect::<Vec<_>>())),

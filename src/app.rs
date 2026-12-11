@@ -79,6 +79,10 @@ pub struct Feed {
     pub loading: bool,
     pub error: Option<String>,
     pub loaded: Option<Instant>,
+    pub chips: Vec<crate::api::Chip>,
+    pub chip: usize,
+    /// contenu venu du disque ou périmé : affiché, mais à redemander
+    pub cached: bool,
 }
 
 pub enum Msg {
@@ -88,6 +92,8 @@ pub enum Msg {
     Extracted(String, Result<Value, String>),
     Related(String, Vec<Item>),
     Social(String, crate::social::Social),
+    Brand(String, crate::dearrow::Brand),
+    Channels(Vec<crate::api::Channel>),
     Comments(String, Result<crate::social::Comments, String>, bool),
     Action(String, crate::social::Action, Result<(), String>),
     Tracking(String, Tracking),
@@ -301,6 +307,15 @@ pub struct App {
     pub dbg_scroll: (f32, f32),
     /// test : descendre jusqu'aux commentaires
     pub dbg_comments: bool,
+    /// chaînes suivies (barre latérale)
+    pub channels: Vec<crate::api::Channel>,
+    /// réponses DeArrow par vidéo (`None` = demandée), et vidéos remises à l'original
+    pub brands: HashMap<String, Option<crate::dearrow::Brand>>,
+    pub originals: HashSet<String>,
+    /// vidéos dont les adresses ont été refusées : extraction à refaire pour de bon
+    fresh: HashSet<String>,
+    /// depuis quand la reconnexion automatique n'aboutit pas (le bandeau attend 1 min)
+    pub reconnect_since: Option<Instant>,
     /// Mesure : page affichée (clé, depuis) jusqu'à ce que toutes ses miniatures visibles soient prêtes
     pub page_t: Option<(String, Instant)>,
     /// Miniatures visibles pas encore prêtes, comptées pendant l'image
@@ -314,8 +329,6 @@ pub struct App {
     pub viz_failed: bool,
     /// panneau multimédia de Windows (touches multimédia, titre et miniature)
     pub smtc: Option<crate::smtc::Smtc>,
-    /// logo de la barre d'outils (même dessin que l'icône de l'application)
-    pub logo: Option<egui::TextureHandle>,
     /// lecture en boucle de la vidéo courante
     pub loop_on: bool,
     /// minuterie : pause à un instant donné ou à la fin de la vidéo
@@ -528,7 +541,7 @@ impl App {
     pub fn new(ctx: &egui::Context, s: Settings, hwnd: isize, wake_hk: impl Fn(crate::hotkeys::Hk) + Send + Sync + 'static) -> App {
         // gras (titres des cartes) et emoji (fréquents dans les titres YouTube : sans eux, des carrés vides)
         socle::theme::install_fonts_with(ctx, socle::theme::FontOptions { bold: true, emoji: true, symbols: true });
-        let pal = socle::theme::palette(s.dark);
+        let pal = crate::chrome::palette(s.dark);
         socle::theme::apply(ctx, &pal);
         // dossiers d'import laissés par un arrêt brutal (copies brutes des cookies du navigateur)
         std::thread::spawn(|| {
@@ -610,6 +623,11 @@ impl App {
             still_after: Instant::now(),
             dbg_scroll: (0.0, 0.0),
             dbg_comments: false,
+            channels: Vec::new(),
+            brands: HashMap::new(),
+            originals: HashSet::new(),
+            fresh: HashSet::new(),
+            reconnect_since: None,
             page_t: None,
             thumbs_missing: 0,
             preview: None,
@@ -618,7 +636,6 @@ impl App {
             viz_bars: Vec::new(),
             viz_failed: false,
             smtc: None,
-            logo: None,
             loop_on: false,
             sleep: None,
             closed_tabs: Vec::new(),
@@ -629,6 +646,9 @@ impl App {
             palette: Default::default(),
             warmed: None,
         };
+        if app.login != Login::Need {
+            app.show_cached_home();
+        }
         if app.setup != Setup::Done {
             let tx = app.tx.clone();
             let ctx = ctx.clone();
@@ -655,6 +675,9 @@ impl App {
                 app.quiet_import = app.import_cookies(p, false);
                 app.login = Login::Ok;
                 app.opera_flag_quiet();
+                // sans attendre la copie : la session actuelle marche peut-être encore
+                app.load_feed(&View::Home, false);
+                app.load_channels();
                 return app;
             }
         }
@@ -663,8 +686,59 @@ impl App {
         }
         if app.login != Login::Need {
             app.load_feed(&View::Home, false);
+            app.load_channels();
         }
         app
+    }
+
+    /// L'accueil du dernier lancement, tout de suite (remplacé dès que le frais arrive).
+    pub fn show_cached_home(&mut self) {
+        let c = crate::store::load_home();
+        for (key, items) in c.feeds {
+            self.feeds.insert(key, Feed { items, cached: true, ..Default::default() });
+        }
+        self.channels = c.channels;
+    }
+
+    pub fn load_channels(&mut self) {
+        if self.login != Login::Ok {
+            return;
+        }
+        let (api, tx, ctx) = (self.api.clone(), self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            if let Ok(c) = api.guide() {
+                if !c.is_empty() {
+                    let _ = tx.send(Msg::Channels(c));
+                    ctx.request_repaint();
+                }
+            }
+        });
+    }
+
+    fn save_home(&self) {
+        // pas après une déconnexion, ni pendant qu'une catégorie remplace l'accueil
+        if self.login != Login::Ok || self.feeds.get("FEwhat_to_watch").is_some_and(|f| f.chip != 0) {
+            return;
+        }
+        let feeds = ["FEwhat_to_watch", "FEsubscriptions"].iter().filter_map(|k| self.feeds.get(*k).filter(|f| f.chip == 0 && !f.items.is_empty()).map(|f| (k.to_string(), f.items.iter().take(40).cloned().collect()))).collect();
+        crate::store::save_home(crate::store::HomeCache { feeds, channels: self.channels.clone() });
+    }
+
+    /// Clic sur une catégorie de l'accueil.
+    pub fn pick_chip(&mut self, key: &str, i: usize) {
+        let Some(f) = self.feeds.get_mut(key).filter(|f| !f.loading) else { return };
+        let Some(chip) = f.chips.get(i).cloned() else { return };
+        f.chip = i;
+        f.items.clear();
+        f.cont = None;
+        f.loading = true;
+        let (api, tx, ctx, key) = (self.api.clone(), self.tx.clone(), self.ctx.clone(), key.to_string());
+        std::thread::spawn(move || {
+            let r = if chip.token.is_empty() { api.browse(&key) } else { api.browse_more(&chip.token) };
+            let _ = tx.send(Msg::Feed(key, r, false));
+            ctx.request_repaint();
+        });
+        self.scroll_to_top = true;
     }
 
     fn after_setup(&mut self) {
@@ -803,7 +877,7 @@ impl App {
         }
         // une page déjà chargée est gardée telle quelle (et à la même position de défilement) ;
         // seulement rafraîchie si elle date de plus de 30 min (ou à la demande : F5, logo)
-        let stale = v.feed_key().and_then(|k| self.feeds.get(&k)).is_none_or(|f| f.error.is_some() || f.loaded.is_some_and(|t| t.elapsed() > Duration::from_secs(1800)));
+        let stale = v.feed_key().and_then(|k| self.feeds.get(&k)).is_none_or(|f| f.error.is_some() || f.cached || f.loaded.is_some_and(|t| t.elapsed() > Duration::from_secs(1800)));
         if v.feed_key().is_some() && stale {
             self.load_feed(v, false);
         }
@@ -814,7 +888,8 @@ impl App {
     pub fn new_tab(&mut self, view: View, video: Option<Item>, activate: bool) {
         if let Some(v) = &video {
             let id = v.id.clone();
-            self.extract(&id);
+            // pas au rang d'un clic : la vidéo cliquée ne doit pas attendre les onglets d'arrière-plan
+            self.extract_prio(&id, 1);
         } else {
             self.ensure_feed(&view);
         }
@@ -1025,7 +1100,7 @@ impl App {
             self.queue.push(it.clone());
         }
         let id = it.id.clone();
-        self.extract(&id);
+        self.extract_prio(&id, 1);
         self.toast(if next { tr!("Lue juste après la vidéo en cours") } else { tr!("Ajoutée à la file d'attente") });
     }
 
@@ -1115,6 +1190,10 @@ impl App {
         if f.loading {
             return;
         }
+        // un rechargement complet revient à « Tout »
+        if !more {
+            f.chip = 0;
+        }
         let token = if more {
             match &f.cont {
                 Some(t) => Some(t.clone()),
@@ -1147,7 +1226,9 @@ impl App {
         self.scroll_to_top = true;
         let v = self.view.clone();
         if let Some(k) = v.feed_key() {
-            self.feeds.remove(&k);
+            if let Some(f) = self.feeds.get_mut(&k) {
+                f.cont = None;
+            }
             self.load_feed(&v, false);
         }
     }
@@ -1175,7 +1256,7 @@ impl App {
         }
         self.extracting.insert(id.to_string());
         self.extracting_prio.insert(id.to_string(), prio);
-        let rx = self.worker.extract(id, prio);
+        let rx = self.worker.extract(id, prio, self.fresh.remove(id));
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let id = id.to_string();
@@ -1967,9 +2048,19 @@ impl App {
     /// Logique périodique (messages des fils, lecteur, SponsorBlock, sauvegardes). Renvoie le délai souhaité avant le prochain passage.
     pub fn tick(&mut self) -> Option<Duration> {
         // (toutes les 5 s : dès que l'utilisateur quitte son navigateur pour Tube, on reconnecte)
+        // (le chrono ne repart de zéro que lorsque YouTube nous revoit vraiment connecté)
+        if self.reconnect {
+            self.reconnect_since.get_or_insert_with(Instant::now);
+        }
         if self.reconnect && self.browser_locked && self.auto_reco_try.elapsed() > Duration::from_secs(5) {
             self.auto_reco_try = Instant::now();
             self.auto_reconnect(false);
+        } else if self.reconnect && !self.browser_locked && self.auto_reco_try.elapsed() > Duration::from_secs(60) {
+            // fichier lisible (navigateur fermé ou avec le drapeau) : nouvel essai sans rien arrêter
+            self.auto_reco_try = Instant::now();
+            if let Some((_, p)) = crate::cookies::browser_profiles().into_iter().next() {
+                self.quiet_import = self.import_cookies(p, false);
+            }
         }
         // toutes les 5 min : si le navigateur a fait tourner ses jetons, on reprend sa copie fraîche
         // (copie directe, rien n'est arrêté ; fichier verrouillé = on le note, sans rien afficher)
@@ -2134,6 +2225,7 @@ impl App {
                 w.resume_from = Some(t);
                 w.player = None;
                 self.cache.remove(&id);
+                self.fresh.insert(id.clone());
                 self.extract(&id);
             }
         }
@@ -2265,6 +2357,11 @@ impl App {
                                 self.anon_feeds.push(key.clone());
                             }
                             self.session_lost();
+                            if let Some(f) = self.feeds.get_mut(&key) {
+                                if !f.items.is_empty() && !more {
+                                    return;
+                                }
+                            }
                         }
                         if hide {
                             p.items.retain(|i| !i.short);
@@ -2275,7 +2372,7 @@ impl App {
                         }
                         // les premières vidéos de la page affichée sont extraites d'avance
                         if !more && self.view.feed_key().as_deref() == Some(key.as_str()) {
-                            self.prefetch_q = p.items.iter().filter(|i| i.kind == Kind::Video && !i.live && !i.short).take(2).map(|i| i.id.clone()).collect();
+                            self.prefetch_q = p.items.iter().filter(|i| i.kind == Kind::Video && !i.live && !i.short).take(4).map(|i| i.id.clone()).collect();
                         }
                         let f = self.feeds.entry(key).or_default();
                         if more {
@@ -2286,6 +2383,14 @@ impl App {
                         }
                         f.cont = p.cont;
                         f.loaded = Some(Instant::now());
+                        f.cached = false;
+                        if !p.chips.is_empty() && !more {
+                            f.chips = p.chips;
+                        }
+                        if p.logged_in == Some(true) && !more {
+                            self.reconnect_since = None;
+                            self.save_home();
+                        }
                     }
                     Err(e) => f.error = Some(e),
                 }
@@ -2340,6 +2445,9 @@ impl App {
                 let hide = self.s.hide_shorts;
                 if let Some(w) = self.watch.as_mut().filter(|w| w.item.id == id) {
                     w.related = items.into_iter().filter(|i| !(hide && i.short)).collect();
+                    // la première suggestion : le prochain clic le plus probable. (Pas davantage :
+                    // trop d'extractions d'affilée et YouTube se met à refuser les vidéos.)
+                    self.prefetch_q = w.related.iter().filter(|i| i.kind == Kind::Video && !i.live).take(1).map(|i| i.id.clone()).collect();
                 }
             }
             Msg::Social(id, s) => {
@@ -2348,6 +2456,13 @@ impl App {
                 }
             }
             Msg::Comments(id, r, more) => self.comments_loaded(id, r, more),
+            Msg::Brand(id, b) => {
+                self.brands.insert(id, Some(b));
+            }
+            Msg::Channels(c) => {
+                self.channels = c;
+                self.save_home();
+            }
             Msg::Action(id, a, r) => self.action_done(id, a, r),
             Msg::Tracking(id, t) => {
                 if let Some(w) = self.watch.as_mut().filter(|w| w.item.id == id) {
@@ -2382,19 +2497,30 @@ impl App {
                     let quiet = std::mem::take(&mut self.quiet_import);
                     self.browser_locked = false;
                     if ok {
-                        let was = self.login;
                         self.login = Login::Ok;
                         // seulement les pages vues déconnecté (ou rien encore chargé) : les autres
                         // pages, leur position et les extractions prêtes sont gardées
                         let anon = std::mem::take(&mut self.anon_feeds);
+                        // autre compte (choisi à la main) : tout est à redemander
+                        if !same && !quiet {
+                            self.feeds.values_mut().for_each(|f| f.cached = true);
+                            self.channels.clear();
+                        }
+                        // les pages restent affichées pendant qu'elles se rechargent
                         for k in &anon {
-                            self.feeds.remove(k);
+                            if let Some(f) = self.feeds.get_mut(k) {
+                                f.cached = true;
+                            }
                         }
                         let v = if self.view.feed_key().is_some() { self.view.clone() } else { View::Home };
-                        if v.feed_key().is_some_and(|k| !self.feeds.contains_key(&k)) {
+                        if v.feed_key().is_some_and(|k| self.feeds.get(&k).is_none_or(|f| f.cached || f.items.is_empty())) {
                             self.load_feed(&v, false);
                         }
-                        if was != Login::Ok || !anon.is_empty() || !quiet {
+                        if !anon.is_empty() || self.channels.is_empty() {
+                            self.load_channels();
+                        }
+                        // reconnexion automatique : silencieuse
+                        if !quiet {
                             self.toast(tr!("Connecté · {note}", note = note));
                         }
                     } else {
@@ -2530,6 +2656,7 @@ impl App {
             return;
         };
         if self.import_cookies(p, true) {
+            self.quiet_import = true;
             self.auto_reco_at = Some(Instant::now());
             crate::store::log(&format!("reconnexion automatique : service réseau de {name} relancé (~1 s), cookies recopiés"));
         }
@@ -2537,7 +2664,7 @@ impl App {
 
     pub fn set_dark(&mut self, d: bool) {
         self.s.dark = d;
-        self.pal = socle::theme::palette(d);
+        self.pal = crate::chrome::palette(d);
         socle::theme::apply(&self.ctx, &self.pal);
     }
 

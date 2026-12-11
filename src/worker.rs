@@ -179,8 +179,9 @@ impl Worker {
     }
 
     /// `prio` : 0 = clic, 1 = survol, 2 = préchargement.
-    pub fn extract(self: &Arc<Self>, video_id: &str, prio: u8) -> Receiver<Reply> {
-        self.send(json!({"cmd": "extract", "prio": prio, "url": format!("https://www.youtube.com/watch?v={video_id}")}))
+    /// `fresh` : les adresses précédentes ont été refusées, ne pas resservir le même résultat.
+    pub fn extract(self: &Arc<Self>, video_id: &str, prio: u8, fresh: bool) -> Receiver<Reply> {
+        self.send(json!({"cmd": "extract", "prio": prio, "fresh": fresh, "url": format!("https://www.youtube.com/watch?v={video_id}")}))
     }
 
     /// Arrête le processus (il sera relancé à la prochaine requête, par ex. après une mise à jour).

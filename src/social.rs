@@ -2,7 +2,8 @@
 //! comme le site). Les écritures ne partent jamais vers YouTube en mode test (voir `Api::post`).
 use crate::api::{Api, find};
 use crate::app::{App, Login, Msg};
-use egui::{CornerRadius, Frame, Margin, RichText, Ui};
+use crate::chrome::{bold, pill};
+use egui::{CornerRadius, Frame, Margin, RichText, Sense, Ui, vec2};
 use serde_json::{Value, json};
 use socle::tr;
 
@@ -14,6 +15,9 @@ pub struct Social {
     pub like_count: String,
     pub channel_id: String,
     pub subscribed: bool,
+    /// « 1,2 M d'abonnés », déjà dans la bonne langue
+    pub subscribers: String,
+    pub avatar: String,
     comments_token: Option<String>,
 }
 
@@ -69,6 +73,8 @@ pub fn parse_social(v: &Value) -> Social {
         like_count: find(v, "segmentedLikeDislikeButtonViewModel").and_then(|s| find(s, "likeButtonViewModel")).and_then(|s| find(s, "defaultButtonViewModel")).and_then(|b| b["buttonViewModel"]["title"].as_str()).unwrap_or("").to_string(),
         channel_id: button.and_then(|b| b["channelId"].as_str()).or_else(|| find(v, "videoOwnerRenderer").and_then(|o| find(o, "browseId")).and_then(|i| i.as_str())).unwrap_or("").to_string(),
         subscribed: subscribed.unwrap_or(false),
+        subscribers: find(v, "videoOwnerRenderer").and_then(|o| o["subscriberCountText"]["simpleText"].as_str()).unwrap_or("").to_string(),
+        avatar: find(v, "videoOwnerRenderer").map(|o| crate::api::avatar_url(&o["thumbnail"])).unwrap_or_default(),
         comments_token: comment_section(v).and_then(|s| find(s, "token")).and_then(|t| t.as_str()).map(str::to_string),
     }
 }
@@ -266,29 +272,57 @@ impl App {
         }
     }
 
-    /// Boutons J'aime / Je n'aime pas / S'abonner, sous le titre.
-    pub fn draw_actions(&mut self, ui: &mut Ui) {
-        let Some(s) = self.watch.as_ref().and_then(|w| w.social.info.clone()) else { return };
+    /// Sous le titre : la chaîne et S'abonner à gauche ; J'aime, Partager, Plus tard à droite.
+    pub fn draw_owner(&mut self, ui: &mut Ui) {
+        let Some(w) = self.watch.as_ref() else { return };
+        let item = w.item.clone();
+        let s = w.social.info.clone();
+        let channel_id = if item.channel_id.is_empty() { w.info.as_ref().and_then(|i| i["channel_id"].as_str()).unwrap_or("").to_string() } else { item.channel_id.clone() };
         let p = self.pal;
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let button = |ui: &mut Ui, text: String, on: bool| {
-                let t = RichText::new(text).size(13.5).color(if on { p.on_accent } else { p.text });
-                ui.add(egui::Button::new(t).fill(if on { p.accent } else { p.side }).corner_radius(CornerRadius::same(15)).min_size(egui::vec2(0.0, 30.0)))
-            };
-            let like = if s.like_count.is_empty() { tr!("J'aime").to_string() } else { s.like_count.clone() };
-            if button(ui, format!("👍  {like}"), s.like == 1).on_hover_text(tr!("J'aime")).clicked() {
-                self.rate(1);
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+            if !item.channel.is_empty() {
+                let (r, pic) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
+                let url = s.as_ref().map(|s| s.avatar.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| item.avatar.clone());
+                self.avatar(ui, r.center(), 20.0, &item.channel, &url);
+                let name = ui
+                    .vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        let n = ui.add(egui::Label::new(RichText::new(&item.channel).font(bold(15.0))).sense(Sense::click()));
+                        if let Some(s) = s.as_ref().filter(|s| !s.subscribers.is_empty()) {
+                            ui.label(RichText::new(&s.subscribers).size(12.0).color(p.muted));
+                        }
+                        n
+                    })
+                    .inner;
+                let open = pic.clicked() || name.clicked();
+                let tab = pic.middle_clicked() || name.middle_clicked();
+                if (open || tab) && !channel_id.is_empty() {
+                    self.open_channel(&channel_id, &item.channel, tab);
+                }
             }
-            if button(ui, "👎".into(), s.like == -1).on_hover_text(tr!("Je n'aime pas")).clicked() {
-                self.rate(-1);
-            }
+            let Some(s) = s else { return };
             if !s.channel_id.is_empty() {
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 let t = if s.subscribed { tr!("Abonné ✓") } else { tr!("S'abonner") };
-                if button(ui, t.to_string(), !s.subscribed).clicked() {
+                if pill(ui, &p, t, !s.subscribed).clicked() {
                     self.toggle_subscribe();
                 }
+            }
+            ui.add_space(14.0);
+            let like = if s.like_count.is_empty() { tr!("J'aime").to_string() } else { s.like_count.clone() };
+            if pill(ui, &p, &format!("👍  {like}"), s.like == 1).on_hover_text(tr!("J'aime")).clicked() {
+                self.rate(1);
+            }
+            if pill(ui, &p, "👎", s.like == -1).on_hover_text(tr!("Je n'aime pas")).clicked() {
+                self.rate(-1);
+            }
+            if pill(ui, &p, tr!("↗ Partager"), false).on_hover_text(tr!("Copier le lien")).clicked() {
+                self.copy_time_link();
+            }
+            if self.login == Login::Ok && pill(ui, &p, tr!("🕒 Plus tard"), false).clicked() {
+                self.add_watch_later(&item);
             }
         });
     }

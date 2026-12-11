@@ -84,6 +84,31 @@ pub fn add_extract(id: String, info: serde_json::Value) {
     });
 }
 
+/// Dernier accueil et dernières chaînes suivies vus avec le compte : affichés tout de suite au
+/// lancement, pendant que la version fraîche arrive (ou que la session se reconnecte).
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct HomeCache {
+    pub feeds: Vec<(String, Vec<crate::api::Item>)>,
+    pub channels: Vec<crate::api::Channel>,
+}
+
+pub fn load_home() -> HomeCache {
+    std::fs::read(dir().join("accueil.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_home(c: HomeCache) {
+    std::thread::spawn(move || {
+        if let Ok(b) = serde_json::to_vec(&c) {
+            let _ = socle::paths::write_atomic(&dir().join("accueil.json"), &b);
+        }
+    });
+}
+
+pub fn forget_home() {
+    let _ = std::fs::remove_file(dir().join("accueil.json"));
+}
+
 pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
@@ -122,6 +147,10 @@ impl Quality {
 #[serde(default)]
 pub struct Settings {
     pub dark: bool,
+    /// titres et miniatures DeArrow
+    pub dearrow: bool,
+    /// barre latérale ouverte
+    pub side_open: bool,
     /// langue de l'interface ("" = celle de Windows)
     pub langue: String,
     pub volume: f64,
@@ -165,6 +194,8 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             dark: true,
+            dearrow: true,
+            side_open: true,
             langue: String::new(),
             volume: 0.8,
             muted: false,

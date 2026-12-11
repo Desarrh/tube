@@ -53,15 +53,23 @@ def run(url, quick, full):
         return full.extract_info(url, download=False)
 
 
-def extract(url):
+def extract(url, refused=False):
     i = inst()
-    try:
-        # repli anonyme : client « mweb », dont le HLS mêle vidéo et son (directs)
-        info = run(url, i.anon, i.live)
-    except Exception as e:
-        if not any(k in str(e).lower() for k in NEEDS_AUTH):
-            raise
-        info = run(url, i.auth, i.authfull)
+    # adresses anonymes refusées (403) : on redemande avec le compte, s'il y en a un
+    info = None
+    if refused and COOKIES and os.path.isfile(COOKIES):
+        try:
+            info = run(url, i.auth, i.authfull)
+        except Exception:
+            pass  # compte refusé lui aussi : nouvelle tentative anonyme
+    if info is None:
+        try:
+            # repli anonyme : client « mweb », dont le HLS mêle vidéo et son (directs)
+            info = run(url, i.anon, i.live)
+        except Exception as e:
+            if not any(k in str(e).lower() for k in NEEDS_AUTH):
+                raise
+            info = run(url, i.auth, i.authfull)
     keep = ("format_id", "ext", "vcodec", "acodec", "height", "width", "fps", "tbr", "url", "dynamic_range", "format_note", "language", "language_preference")
     fm = [{k: f.get(k) for k in keep} for f in info.get("formats", []) if f.get("protocol") == "https" and f.get("url")]
     # planches d'aperçu (vignettes au survol de la barre de progression) : 160×90 de préférence
@@ -180,10 +188,13 @@ running = {}  # adresse -> Event : extraction en cours (une seule par vidéo, m�
 running_lock = threading.Lock()
 
 
-def extract_once(url):
+def extract_once(url, fresh=False):
     """Résultat récent (< 120 s), sinon celui d'une extraction déjà en cours pour cette vidéo
     (un clic pendant le survol n'en relance pas une deuxième), sinon une nouvelle extraction."""
     with running_lock:
+        # adresses refusées par YouTube : on ne resert pas le même résultat
+        if fresh:
+            recent.pop(url, None)
         hit = recent.get(url)
         if hit and time.time() - hit[0] < 120:
             return hit[1]
@@ -198,7 +209,7 @@ def extract_once(url):
             return hit[1]
         return extract(url)  # l'autre a échoué : on réessaie nous-mêmes
     try:
-        res = extract(url)
+        res = extract(url, fresh)
         with running_lock:
             now = time.time()
             for k in [k for k, v in recent.items() if now - v[0] >= 120]:
@@ -217,7 +228,7 @@ def handle(req):
     try:
         cmd = req.get("cmd")
         if cmd == "extract":
-            res = extract_once(req["url"])
+            res = extract_once(req["url"], req.get("fresh", False))
         elif cmd == "import":
             res = import_cookies(req["src"], req["out"], req.get("browser", "opera"))
         elif cmd == "reload":
@@ -239,7 +250,20 @@ def extractor():
         handle(req)
 
 
+# Les clics ont leurs propres fils, PERSISTANTS : les instances yt-dlp (donc leurs caches et
+# leurs connexions) sont propres à chaque fil. Un fil neuf par clic coûtait 2 à 4 s.
+clicks = queue.Queue()
+
+
+def clicker():
+    inst()  # prêtes avant le premier clic
+    while True:
+        handle(clicks.get())
+
+
 threading.Thread(target=extractor, daemon=True).start()
+for _ in range(2):
+    threading.Thread(target=clicker, daemon=True).start()
 for line in sys.stdin:
     try:
         req = json.loads(line)
@@ -248,8 +272,7 @@ for line in sys.stdin:
     if req.get("cmd") == "extract" and req.get("prio", 0) > 0:
         jobs.put((req.get("prio", 0), next(order), req))
     elif req.get("cmd") == "extract":
-        # clic : tout de suite, dans son propre fil, sans attendre l'extraction de fond en cours
-        # (au plus deux en parallèle : le clic et un préchargement)
-        threading.Thread(target=handle, args=(req,), daemon=True).start()
+        # clic : tout de suite, sans attendre l'extraction de fond en cours
+        clicks.put(req)
     else:
         threading.Thread(target=handle, args=(req,), daemon=True).start()

@@ -33,6 +33,8 @@ pub struct Item {
     pub short: bool,
     /// identifiant de la chaîne (UC…), pour ouvrir sa page
     pub channel_id: String,
+    /// photo de la chaîne
+    pub avatar: String,
     /// jetons de retour « Pas intéressé » / « Ne pas recommander la chaîne »
     #[serde(skip)]
     pub not_interested: String,
@@ -45,6 +47,50 @@ pub struct Page {
     pub items: Vec<Item>,
     pub cont: Option<String>,
     pub logged_in: Option<bool>,
+    /// catégories proposées en haut de l'accueil
+    pub chips: Vec<Chip>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chip {
+    pub label: String,
+    /// vide : « Tout » (l'accueil lui-même)
+    pub token: String,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Channel {
+    pub id: String,
+    pub name: String,
+    pub avatar: String,
+}
+
+/// Première adresse de photo de chaîne (yt3.ggpht.com) trouvée.
+pub fn avatar_url(v: &Value) -> String {
+    match v {
+        Value::String(s) if s.contains("ggpht.com") || s.contains("yt3.googleusercontent") => if s.starts_with("//") { format!("https:{s}") } else { s.clone() },
+        Value::Object(m) => m.values().map(avatar_url).find(|s| !s.is_empty()).unwrap_or_default(),
+        Value::Array(a) => a.iter().map(avatar_url).find(|s| !s.is_empty()).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// Chaînes suivies, dans le volet « guide » du site.
+fn guide_channels(v: &Value, out: &mut Vec<Channel>) {
+    match v {
+        Value::Object(m) => {
+            if let Some(e) = m.get("guideEntryRenderer") {
+                let id = e["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str().unwrap_or("");
+                let name = text(&e["formattedTitle"]);
+                if id.starts_with("UC") && !name.is_empty() && !out.iter().any(|c| c.id == id) {
+                    out.push(Channel { id: id.to_string(), name, avatar: avatar_url(&e["thumbnail"]) });
+                }
+            }
+            m.values().for_each(|x| guide_channels(x, out));
+        }
+        Value::Array(a) => a.iter().for_each(|x| guide_channels(x, out)),
+        _ => {}
+    }
 }
 
 #[derive(Clone, Default)]
@@ -192,6 +238,7 @@ fn lockup(l: &Value) -> Option<Item> {
         live,
         short: false,
         channel_id: Some(channel_id(&md["metadata"])).filter(|c| !c.is_empty()).unwrap_or_else(|| channel_id(&md["image"])),
+        avatar: avatar_url(&md["image"]),
         not_interested: fb.0,
         no_channel: fb.1,
     })
@@ -232,6 +279,7 @@ fn renderer(v: &Value) -> Option<Item> {
         live,
         short: false,
         channel_id: cid,
+        avatar: Some(avatar_url(&v["channelThumbnailSupportedRenderers"])).filter(|a| !a.is_empty()).unwrap_or_else(|| avatar_url(&v["channelThumbnail"])),
         not_interested: fb.0,
         no_channel: fb.1,
     })
@@ -260,6 +308,13 @@ fn walk(v: &Value, out: &mut Page) {
                                 short: true,
                                 ..Default::default()
                             });
+                        }
+                    }
+                    "chipCloudChipRenderer" => {
+                        let label = text(&x["text"]);
+                        if !label.is_empty() {
+                            let token = find(x, "token").and_then(|t| t.as_str()).unwrap_or("").to_string();
+                            out.chips.push(Chip { label, token });
                         }
                     }
                     "continuationItemRenderer" => {
@@ -357,6 +412,13 @@ impl Api {
     }
     pub fn browse_more(&self, token: &str) -> Result<Page, String> {
         self.post("browse", json!({"continuation": token})).map(|v| parse(&v))
+    }
+    /// Chaînes suivies par le compte.
+    pub fn guide(&self) -> Result<Vec<Channel>, String> {
+        let v = self.post("guide", json!({}))?;
+        let mut out = Vec::new();
+        guide_channels(&v, &mut out);
+        Ok(out)
     }
     /// Onglet « Vidéos » d'une chaîne.
     pub fn channel(&self, id: &str) -> Result<Page, String> {
@@ -465,4 +527,19 @@ pub fn cpn() -> String {
             A[(x % 64) as usize] as char
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chaines_suivies_et_categories() {
+        let entry = |id: &str, name: &str| json!({"guideEntryRenderer": {"navigationEndpoint": {"browseEndpoint": {"browseId": id}}, "formattedTitle": {"simpleText": name}, "thumbnail": {"thumbnails": [{"url": "//yt3.ggpht.com/a"}]}}});
+        let mut out = Vec::new();
+        guide_channels(&json!({"items": [entry("FEtrending", "Tendances"), entry("UC1", "Une chaîne"), entry("UC1", "Une chaîne")]}), &mut out);
+        assert_eq!(out, [Channel { id: "UC1".into(), name: "Une chaîne".into(), avatar: "https://yt3.ggpht.com/a".into() }]);
+        let p = parse(&json!({"chips": [{"chipCloudChipRenderer": {"text": {"simpleText": "Tout"}}}, {"chipCloudChipRenderer": {"text": {"simpleText": "Jeux"}, "x": {"token": "T"}}}]}));
+        assert_eq!(p.chips, [Chip { label: "Tout".into(), token: String::new() }, Chip { label: "Jeux".into(), token: "T".into() }]);
+    }
 }
