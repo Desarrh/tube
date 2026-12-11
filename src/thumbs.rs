@@ -139,6 +139,11 @@ impl Thumbs {
 
     /// Miniature à `w` pixels de large (0 = taille d'origine, non recadrée).
     /// Renvoie (texture, taille exacte ?) ; en attendant la bonne taille, une autre déjà prête.
+    /// Image encodée telle que téléchargée (pour le fond tiré d'une miniature).
+    pub fn encoded(&self, url: &str) -> Option<Arc<Vec<u8>>> {
+        self.sh.bytes.lock().ok()?.0.get(url).cloned()
+    }
+
     pub fn get(&mut self, url: &str, w: u32) -> Option<(&egui::TextureHandle, bool)> {
         if url.is_empty() {
             return None;

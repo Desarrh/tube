@@ -188,6 +188,12 @@ pub struct Settings {
     pub tab: usize,
     /// recherches passées (autocomplétion du socle : fréquence + récence)
     pub search_history: socle::autocomplete::History,
+    /// fond, thème, verre (habillage du socle)
+    pub apparence: socle::theme::Apparence,
+    /// file d'attente choisie par l'utilisateur (clic droit → ajouter), gardée entre deux lancements
+    pub file: Vec<crate::api::Item>,
+    /// fond flouté tiré de la vidéo survolée (si aucun fond d'image n'est choisi)
+    pub ambient: bool,
 }
 
 impl Default for Settings {
@@ -222,6 +228,9 @@ impl Default for Settings {
             tabs: Vec::new(),
             tab: 0,
             search_history: Default::default(),
+            apparence: Default::default(),
+            file: Vec::new(),
+            ambient: true,
         }
     }
 }

@@ -79,12 +79,6 @@ pub fn galley(ui: &Ui, text: &str, font: FontId, color: Color32, max_w: f32, row
     ui.painter().layout_job(job)
 }
 
-fn section(ui: &mut Ui, p: &socle::theme::Palette, t: &str) {
-    ui.add_space(8.0);
-    ui.label(RichText::new(t.to_uppercase()).size(11.0).color(p.muted).strong());
-    ui.add_space(2.0);
-}
-
 /// Bouton-icône dessiné à la main (contrôles du lecteur).
 /// Contenu d'un bouton : icône vectorielle ou court texte (qualité, vitesse).
 pub enum Gl<'a> {
@@ -122,12 +116,12 @@ fn tool_btn(ui: &mut Ui, id: &str, ic: Ic, tip: &str, enabled: bool, fg: Color32
 }
 
 /// Texte secondaire des vignettes (chaîne, vues, date) : plus contrasté que `muted`.
-fn sub_text(p: &socle::theme::Palette) -> Color32 {
+pub(crate) fn sub_text(p: &socle::theme::Palette) -> Color32 {
     p.text.lerp_to_gamma(p.muted, 0.4)
 }
 
 /// Agrandit un peu le texte des grandes vignettes.
-fn card_scale(w: f32) -> f32 {
+pub(crate) fn card_scale(w: f32) -> f32 {
     (w / 300.0).clamp(1.0, 1.3)
 }
 
@@ -177,7 +171,6 @@ impl App {
             C::new("tab.close", tr!("Fermer l'onglet")).group(tr!("Onglets")).keys("Ctrl+W").icon(Ic::Close),
             C::new("tab.reopen", tr!("Rouvrir l'onglet fermé")).group(tr!("Onglets")).keys(tr!("Ctrl+Maj+T")).enabled(!self.closed_tabs.is_empty()),
             C::new("refresh", tr!("Actualiser la page")).group(tr!("Page")).keys("F5").icon(Ic::Refresh),
-            C::new("theme", if self.s.dark { tr!("Thème clair") } else { tr!("Thème sombre") }).group(tr!("Affichage")).icon(if self.s.dark { Ic::Sun } else { Ic::Moon }),
             C::new("hide_shorts", if self.s.hide_shorts { tr!("Afficher les Shorts") } else { tr!("Masquer les Shorts") }).group(tr!("Affichage")),
             C::new("hide_watched", if self.s.hide_watched { tr!("Afficher les vidéos déjà vues") } else { tr!("Masquer les vidéos déjà vues") }).group(tr!("Affichage")),
             C::new("dearrow", if self.s.dearrow { tr!("Désactiver DeArrow") } else { tr!("Activer DeArrow") }).group(tr!("Affichage")),
@@ -213,6 +206,7 @@ impl App {
         ];
         c.extend(pv.into_iter().map(|x| x.enabled(v)));
         c.extend(socle::i18n::commands());
+        c.extend(self.hab.commandes());
         c
     }
 
@@ -231,10 +225,6 @@ impl App {
             "tab.close" => self.close_tab(self.tab),
             "tab.reopen" => self.reopen_tab(),
             "refresh" => self.refresh(),
-            "theme" => {
-                let d = !self.s.dark;
-                self.set_dark(d);
-            }
             "hide_shorts" => {
                 self.s.hide_shorts = !self.s.hide_shorts;
                 self.refresh();
@@ -280,6 +270,11 @@ impl App {
                 if let Some(code) = socle::i18n::run_command(id) {
                     self.s.langue = code.into();
                     self.language_changed();
+                } else if let Some(r) = self.hab.executer(&self.ctx.clone(), id) {
+                    if r == socle::theme::Retour::OuvrirApparence {
+                        self.go(View::Settings);
+                    }
+                    self.s.apparence = self.hab.apparence.clone();
                 }
             }
         }
@@ -307,7 +302,7 @@ impl App {
             egui::CentralPanel::default().frame(Frame::new().fill(p.surface)).show(ui, |ui| self.draw_setup(ui));
             return;
         }
-        self.draw_toolbar(ui);
+        self.draw_top(ui);
         if self.show_tabs() {
             self.draw_tabs(ui);
         }
@@ -317,17 +312,25 @@ impl App {
         }
         // sans compte, la recherche, les chaînes et la lecture restent accessibles
         if matches!(self.login, Login::Need | Login::Importing) && matches!(self.view, View::Home | View::Subs | View::Later | View::Playlists | View::History) {
-            egui::CentralPanel::default().frame(Frame::new().fill(p.surface)).show(ui, |ui| self.draw_login(ui));
+            egui::CentralPanel::default().frame(Frame::new()).show(ui, |ui| self.draw_login(ui));
             return;
         }
-        if self.s.side_open && self.view != View::Watch && ui.available_width() > 700.0 {
-            self.draw_sidebar(ui);
+        if self.view != View::Watch && ui.available_width() > 700.0 {
+            self.draw_dock(ui);
         }
-        egui::CentralPanel::default().frame(Frame::new().fill(p.surface)).show(ui, |ui| match self.view.clone() {
+        egui::CentralPanel::default().frame(Frame::new()).show(ui, |ui| match self.view.clone() {
             View::Watch => self.draw_watch(ui),
             View::Settings => self.draw_settings(ui),
+            View::Home => self.draw_home(ui),
+            View::Reco => self.draw_reco(ui),
+            View::Queue => self.draw_queue(ui),
             v => self.draw_feed(ui, &v),
         });
+        let want = match self.view {
+            View::Watch => self.watch.as_ref().map(|w| w.item.thumb.clone()),
+            _ => self.focus.clone().map(|f| self.thumb_url(&f)),
+        };
+        self.ambient_tick(&ui.ctx().clone(), want);
         self.draw_menu(ui);
         self.draw_toast(ui);
         self.draw_help(ui);
@@ -532,7 +535,7 @@ impl App {
     }
 
     /// Menu du clic droit sur une vignette (grilles et listes latérales).
-    fn item_menu(&mut self, ui: &mut Ui, it: &Item, list: Option<(&[Item], usize)>) {
+    pub(crate) fn item_menu(&mut self, ui: &mut Ui, it: &Item, list: Option<(&[Item], usize)>) {
         let video = it.kind == Kind::Video;
         let q = || list.map(|(l, i)| (l.to_vec(), i));
         if ui.button(tr!("Lire")).clicked() {
@@ -549,16 +552,14 @@ impl App {
                 self.ops.push(WinOp::Mini(true));
                 ui.close();
             }
-            if self.watch.is_some() {
-                ui.separator();
-                if ui.button(tr!("Lire ensuite")).clicked() {
-                    self.enqueue(it, true);
-                    ui.close();
-                }
-                if ui.button(tr!("Ajouter à la file d'attente")).clicked() {
-                    self.enqueue(it, false);
-                    ui.close();
-                }
+            ui.separator();
+            if ui.button(tr!("Ajouter à la file d'attente")).clicked() {
+                self.enqueue(it, false);
+                ui.close();
+            }
+            if ui.button(tr!("Lire ensuite")).clicked() {
+                self.enqueue(it, true);
+                ui.close();
             }
             if self.login == Login::Ok && ui.button(tr!("Enregistrer dans « À regarder plus tard »")).clicked() {
                 self.add_watch_later(it);
@@ -569,16 +570,26 @@ impl App {
             self.open_channel(&it.channel_id, &it.channel, false);
             ui.close();
         }
-        if !it.not_interested.is_empty() || !it.no_channel.is_empty() {
+        if video {
             ui.separator();
-            if !it.not_interested.is_empty() && ui.button(tr!("Pas intéressé")).clicked() {
-                self.not_interested(it, false);
-                ui.close();
-            }
-            if !it.no_channel.is_empty() && ui.button(tr!("Ne pas recommander la chaîne")).clicked() {
-                self.not_interested(it, true);
-                ui.close();
-            }
+            ui.menu_button(tr!("Pas intéressé"), |ui| {
+                if ui.button(tr!("Cette vidéo")).clicked() {
+                    self.dismiss(it);
+                    ui.close();
+                }
+                if !it.channel.is_empty() && ui.button(tr!("Cette chaîne : {c}", c = it.channel)).clicked() {
+                    self.dismiss_channel(it);
+                    ui.close();
+                }
+                for w in crate::reco::Profile::topics_of(&it.title) {
+                    if ui.button(tr!("Le sujet « {w} »", w = w)).clicked() {
+                        self.reco.hide_word(&w);
+                        self.refilter_related();
+                        self.toast(tr!("Sujet masqué : {w}", w = w));
+                        ui.close();
+                    }
+                }
+            });
         }
         ui.separator();
         let url = if video { format!("https://www.youtube.com/watch?v={}", it.id) } else { format!("https://www.youtube.com/playlist?list={}", it.id) };
@@ -697,61 +708,23 @@ impl App {
         });
     }
 
-    /// Carte « En cours » de la barre latérale.
-    pub fn draw_now_playing(&mut self, ui: &mut Ui) {
-        let p = self.pal;
-        // vidéo en cours (lecture en fond pendant la navigation)
-        if self.watch.is_some() && self.view != View::Watch {
-            section(ui, &p, tr!("En cours"));
-            let (title, thumb, playing, t, d) = {
-                let w = self.watch.as_ref().unwrap();
-                let pl = w.player.as_ref();
-                (w.item.title.clone(), w.item.thumb.clone(), pl.is_some_and(|x| x.wants_play()), pl.map(|x| x.time()).unwrap_or(0.0), pl.map(|x| x.duration).unwrap_or(0.0))
-            };
-            let width = ui.available_width();
-            let (rect, r) = ui.allocate_exact_size(vec2(width, width * 9.0 / 16.0 + 46.0), Sense::click());
-            let bg = if r.hovered() { p.hover_bg } else { p.soft };
-            ui.painter().rect_filled(rect, CornerRadius::same(8), bg);
-            let th = Rect::from_min_size(rect.min, vec2(width, width * 9.0 / 16.0));
-            let th = self.paint_thumb(ui, th, &thumb, Some(bg));
-            if d > 0.0 {
-                let pr = Rect::from_min_size(pos2(th.left(), th.bottom() - 3.0), vec2(width * (t / d) as f32, 3.0));
-                ui.painter().rect_filled(pr, CornerRadius::ZERO, RED);
-            }
-            let g = galley(ui, &title, FontId::proportional(12.5), p.text, width - 44.0, 2);
-            ui.painter().galley(pos2(rect.left() + 8.0, th.bottom() + 6.0), g, p.text);
-            let pb = Rect::from_center_size(pos2(rect.right() - 20.0, th.bottom() + 22.0), vec2(30.0, 30.0));
-            if icon_btn(ui, pb, "side_pp", Gl::I(if playing { Ic::Pause } else { Ic::Play }), tr!("Lecture / pause"), p.text, p.hover_bg).clicked() {
-                self.toggle();
-            } else if r.on_hover_text(tr!("Revenir à la vidéo")).clicked() {
-                self.go(View::Watch);
-            }
-            ui.horizontal(|ui| {
-                if ui.small_button(tr!("Mini-lecteur")).clicked() {
-                    self.toggle_mini();
-                }
-                if ui.small_button(tr!("Arrêter")).clicked() {
-                    self.stop();
-                }
-            });
-        }
-    }
-
     // ---------- Grilles de vidéos ----------
     /// Miniature 16:9. Avec `bg` (couleur du fond sous la carte), elle est dessinée au pixel près
     /// (recopie directe, rapide) et ses coins arrondis sont masqués ; sinon taille libre.
     /// Renvoie le rectangle réellement occupé.
-    fn paint_thumb(&mut self, ui: &mut Ui, rect: Rect, url: &str, bg: Option<Color32>) -> Rect {
+    pub(crate) fn paint_thumb(&mut self, ui: &mut Ui, rect: Rect, url: &str, bg: Option<Color32>) -> Rect {
         let p = self.pal;
         let full_uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        // sur un fond d'image, les coins ne peuvent pas être repeints d'une couleur unie
+        let bg = bg.filter(|_| !self.hab.avec_image());
         let Some(bg) = bg else {
             if let Some((t, _)) = self.thumbs.get(url, 0) {
                 let sz = t.size_vec2();
                 // miniatures 4:3 avec bandes noires (hqdefault) : on recadre en 16:9
                 let uv = if sz.x / sz.y.max(1.0) < 1.5 { Rect::from_min_max(pos2(0.0, 0.125), pos2(1.0, 0.875)) } else { full_uv };
-                egui::Image::new(egui::load::SizedTexture::new(t.id(), sz)).uv(uv).corner_radius(CornerRadius::same(8)).paint_at(ui, rect);
+                egui::Image::new(egui::load::SizedTexture::new(t.id(), sz)).uv(uv).corner_radius(CornerRadius::same(12)).paint_at(ui, rect);
             } else {
-                ui.painter().rect_filled(rect, CornerRadius::same(8), p.soft);
+                ui.painter().rect_filled(rect, CornerRadius::same(12), p.soft);
             }
             return rect;
         };
@@ -822,14 +795,14 @@ impl App {
         ui.ctx().request_repaint_after(Duration::from_millis(120));
     }
 
-    fn card(&mut self, ui: &mut Ui, rect: Rect, it: &Item, idx: usize, list: &[Item]) {
+    pub(crate) fn card(&mut self, ui: &mut Ui, rect: Rect, it: &Item, idx: usize, list: &[Item]) {
         let p = self.pal;
         let r = ui.interact(rect, Id::new(("card", &it.id)), Sense::click());
         let hot = ui.rect_contains_pointer(rect);
         let (title, alt, branded) = self.shown(&it.id, &it.title);
         let th = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * 9.0 / 16.0));
         let url = self.thumb_choice(ui, th.width(), &it.thumb, alt);
-        let th = self.paint_thumb(ui, th, &url, Some(p.surface));
+        let th = self.paint_thumb(ui, th, &url, Some(p.bg));
         if r.hovered() && it.kind == Kind::Video && !it.live {
             self.preview_at(ui, &it.id, th);
         }
@@ -851,6 +824,9 @@ impl App {
         }
         if branded && hot {
             self.original_button(ui, th.right_top() + vec2(-20.0, 20.0), &it.id);
+        }
+        if hot {
+            self.quick_buttons(ui, th, it);
         }
         let k = card_scale(rect.width());
         let mut x = rect.left();
@@ -891,6 +867,12 @@ impl App {
         }
         if r.hovered() {
             self.hovering(Some(&it.id));
+            if self.focus.as_ref().is_none_or(|f| f.id != it.id) {
+                self.focus = Some(it.clone());
+            }
+            if let Some(why) = self.why.get(&it.id).filter(|_| matches!(self.view, View::Reco)) {
+                r.clone().on_hover_text(why);
+            }
         }
         r.context_menu(|ui| self.item_menu(ui, it, Some((list, idx))));
         if r.middle_clicked() {
@@ -902,7 +884,7 @@ impl App {
     }
 
     /// La miniature DeArrow dès qu'elle est chargée, l'originale en attendant (ou à défaut).
-    fn thumb_choice(&mut self, ui: &Ui, width: f32, original: &str, alt: Option<String>) -> String {
+    pub(crate) fn thumb_choice(&mut self, ui: &Ui, width: f32, original: &str, alt: Option<String>) -> String {
         let wpx = (((width * ui.ctx().pixels_per_point()) as u32) / 4 * 4).max(16);
         match alt {
             Some(a) if self.thumbs.get(&a, wpx).is_some_and(|t| t.1) => a,
@@ -981,9 +963,6 @@ impl App {
                 }
             });
         });
-        if *v == View::Home {
-            self.draw_chips(ui, key);
-        }
         if let Some(e) = &error {
             Frame::new().inner_margin(Margin::symmetric(22, 6)).show(ui, |ui| {
                 ui.label(RichText::new(tr!("Erreur : {e}", e = e)).color(p.del));
@@ -1115,7 +1094,7 @@ impl App {
         }
         let video = Rect::from_min_size(pos2(left.left() + (left.width() - w) / 2.0, left.top()), vec2(w, h));
         let stage = Rect::from_min_max(pos2(left.left(), video.top()), pos2(left.right(), video.bottom()));
-        ui.painter().rect_filled(stage, CornerRadius::same(12), Color32::BLACK);
+        ui.painter().rect_filled(stage, CornerRadius::same(16), Color32::BLACK);
         self.video_px = Some(to_px(video, ppp));
         self.draw_still(ui, video);
         let vr = ui.interact(stage, Id::new("stage"), Sense::click());
@@ -1132,7 +1111,8 @@ impl App {
         }
         self.draw_video_state(ui, video);
         self.draw_subs(ui, video, 0.0);
-        let bar = Rect::from_min_size(pos2(left.left(), video.bottom() + 6.0), vec2(left.width(), 46.0));
+        let bar = Rect::from_min_size(pos2(left.left(), video.bottom() + 8.0), vec2(left.width(), 46.0));
+        self.hab.marquer(ui.ctx(), bar, 14.0);
         self.draw_controls(ui, bar, false);
         // titre, chaîne, description
         let info = Rect::from_min_max(pos2(left.left(), bar.bottom() + 6.0), left.max);
@@ -1214,7 +1194,10 @@ impl App {
         // suggestions / file d'attente
         if side_w > 0.0 {
             let side = Rect::from_min_max(pos2(full.right() - side_w, full.top() + 14.0), pos2(full.right() - 14.0, full.bottom()));
-            let mut sui = ui.new_child(egui::UiBuilder::new().max_rect(side).layout(Layout::top_down(Align::Min)));
+            let panel = side.expand2(vec2(8.0, 0.0)).with_max_y(full.bottom() - 10.0);
+            self.hab.marquer(ui.ctx(), panel, 16.0);
+            ui.painter().rect_filled(panel, CornerRadius::same(16), p.side);
+            let mut sui = ui.new_child(egui::UiBuilder::new().max_rect(side.shrink2(vec2(6.0, 8.0))).layout(Layout::top_down(Align::Min)));
             self.draw_related(&mut sui);
         }
     }
@@ -1223,7 +1206,16 @@ impl App {
         let p = self.pal;
         let (queue, qpos) = (self.queue.clone(), self.qpos);
         let related = self.watch.as_ref().map(|w| w.related.clone()).unwrap_or_default();
+        let file = self.s.file.clone();
         egui::ScrollArea::vertical().id_salt("related").auto_shrink([false, false]).show(ui, |ui| {
+            if !file.is_empty() {
+                ui.label(RichText::new(tr!("File d'attente · {n}", n = file.len())).strong());
+                ui.add_space(4.0);
+                for it in file.iter().take(8) {
+                    self.compact(ui, it, None, false);
+                }
+                ui.add_space(10.0);
+            }
             if queue.len() > 1 {
                 ui.label(RichText::new(tr!("File d'attente · {i}/{total}", i = qpos + 1, total = queue.len())).strong());
                 ui.add_space(4.0);
@@ -1280,6 +1272,9 @@ impl App {
         ui.painter().galley(pos2(x, rect.top() + 25.0 + h), g, sub);
         if r.hovered() {
             self.hovering(Some(&it.id));
+            if let Some(why) = self.why.get(&it.id).filter(|_| q.is_none()) {
+                r.clone().on_hover_text(why);
+            }
         }
         r.context_menu(|ui| self.item_menu(ui, it, q.map(|(l, i)| (l.as_slice(), i))));
         if r.middle_clicked() {
@@ -1479,7 +1474,7 @@ impl App {
     fn draw_controls(&mut self, ui: &mut Ui, bar: Rect, overlay: bool) {
         let p = self.pal;
         let (fg, hover, bg) = if overlay { (Color32::WHITE, Color32::from_white_alpha(40), Color32::from_black_alpha(190)) } else { (p.text, p.hover_bg, p.side) };
-        ui.painter().rect_filled(bar, CornerRadius::same(if overlay { 0 } else { 10 }), bg);
+        ui.painter().rect_filled(bar, CornerRadius::same(if overlay { 0 } else { 14 }), bg);
         let Some(w) = self.watch.as_ref() else { return };
         let (t, d, playing, buf) = w.player.as_ref().map(|pl| (pl.time(), pl.duration, pl.wants_play(), pl.buffered_ahead())).unwrap_or((0.0, 0.0, false, 0.0));
         let sponsors = w.sponsors.clone();
@@ -1504,7 +1499,7 @@ impl App {
             if btn(ui, &mut x, "c_fwd", Ic::Fwd10, "+10 s (L)").clicked() {
                 self.seek_by(10.0);
             }
-            if self.queue.len() > self.qpos + 1 && btn(ui, &mut x, "c_next", Ic::Next, tr!("Vidéo suivante (Maj+N)")).clicked() {
+            if (self.queue.len() > self.qpos + 1 || !self.s.file.is_empty()) && btn(ui, &mut x, "c_next", Ic::Next, tr!("Vidéo suivante (Maj+N)")).clicked() {
                 self.next_in_queue();
                 return;
             }
@@ -1603,6 +1598,27 @@ impl App {
         let tx = |v: f64| track.left() + track.width() * (v / d).clamp(0.0, 1.0) as f32;
         let hot = sr.hovered() || sr.dragged();
         let track = if hot { track.expand2(vec2(0.0, 1.5)) } else { track };
+        // noms des chapitres sur la frise (celui en cours en gras)
+        if !overlay && !chapters.is_empty() && seek.width() > 300.0 {
+            let titles: Vec<(f64, String)> = self
+                .watch
+                .as_ref()
+                .and_then(|w| w.info.as_ref())
+                .and_then(|i| i["chapters"].as_array())
+                .map(|a| a.iter().map(|c| (c["start"].as_f64().unwrap_or(0.0), c["title"].as_str().unwrap_or("").to_string())).collect())
+                .unwrap_or_default();
+            let cur = titles.iter().rposition(|(s, _)| *s <= t).unwrap_or(0);
+            for (i, (s, name)) in titles.iter().enumerate() {
+                let x0 = tx(*s) + 2.0;
+                let x1 = titles.get(i + 1).map_or(track.right(), |n| tx(n.0)) - 4.0;
+                if x1 - x0 < 44.0 {
+                    continue;
+                }
+                let (font, col) = if i == cur { (bold(11.0), fg) } else { (FontId::proportional(11.0), p.muted) };
+                let g = galley(ui, name, font, col, x1 - x0, 1);
+                ui.painter().galley(pos2(x0, track.top() - 5.0 - g.size().y), g, col);
+            }
+        }
         ui.painter().rect_filled(track, CornerRadius::same(3), if overlay { Color32::from_white_alpha(60) } else { p.border });
         ui.painter().rect_filled(Rect::from_min_max(pos2(tx(t), track.top()), pos2(tx(t + buf), track.bottom())), CornerRadius::same(3), if overlay { Color32::from_white_alpha(110) } else { p.muted.gamma_multiply(0.6) });
         for s in &sponsors {
@@ -2086,6 +2102,65 @@ impl App {
                             self.language_changed();
                         }
                     });
+                });
+                card(ui, &mut |ui| {
+                    ui.label(RichText::new(tr!("Apparence")).strong());
+                    if self.hab.reglages(ui) {
+                        self.s.apparence = self.hab.apparence.clone();
+                        self.s.save_bg();
+                    }
+                });
+                card(ui, &mut |ui| {
+                    ui.label(RichText::new(tr!("Recommandations")).strong());
+                    ui.label(RichText::new(tr!("Tube apprend sur ce PC de ce que tu regardes (profil.json) et reclasse les propositions de YouTube. Rien n'est envoyé ailleurs.")).size(12.5).color(p.muted));
+                    let mut ch = false;
+                    ch |= ui.checkbox(&mut self.reco.rerank, tr!("Reclasser les propositions d'après ce que je regarde")).changed();
+                    ui.checkbox(&mut self.s.ambient, tr!("Fond flouté tiré de la vidéo survolée (sans fond d'image choisi)"));
+                    ui.horizontal(|ui| {
+                        ui.label(tr!("Masquer les vidéos dont le titre contient :"));
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.kw_input).desired_width(160.0).hint_text(tr!("mot-clé")));
+                        if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) || ui.button("+").clicked()) && !self.kw_input.trim().is_empty() {
+                            let k = std::mem::take(&mut self.kw_input);
+                            self.reco.add_keyword(&k);
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for k in self.reco.keywords.clone() {
+                            if ui.small_button(format!("{k}  ✕")).clicked() {
+                                self.reco.keywords.retain(|x| *x != k);
+                                ch = true;
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(tr!("Masquer une chaîne :"));
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.ch_input).desired_width(160.0).hint_text(tr!("nom exact")));
+                        if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) || ui.button("+").clicked()) && !self.ch_input.trim().is_empty() {
+                            let k = std::mem::take(&mut self.ch_input);
+                            self.reco.add_blocked(&k);
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for k in self.reco.blocked_channels.clone() {
+                            if ui.small_button(format!("{k}  ✕")).clicked() {
+                                self.reco.blocked_channels.retain(|x| *x != k);
+                                ch = true;
+                            }
+                        }
+                    });
+                    let n = self.reco.hidden_videos.len() + self.reco.hidden_channels.len() + self.reco.hidden_words.len();
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(n > 0, egui::Button::new(tr!("Tout réafficher ({n} masqués)", n = n))).clicked() {
+                            self.reco.forget_hidden();
+                        }
+                        if ui.add_enabled(self.reco.events > 0, egui::Button::new(tr!("Effacer ce que Tube a appris ({n} vidéos)", n = self.reco.events))).clicked() {
+                            self.reco.reset_learning();
+                        }
+                    });
+                    ui.label(RichText::new(tr!("Shorts et vidéos déjà vues : voir plus bas.")).size(12.0).color(p.muted));
+                    if ch {
+                        self.reco.touch_pub();
+                    }
                 });
                 card(ui, &mut |ui| {
                     ui.label(RichText::new(tr!("Compte")).strong());

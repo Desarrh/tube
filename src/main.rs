@@ -9,6 +9,8 @@ mod dearrow;
 mod hotkeys;
 mod live;
 mod opera;
+mod reco;
+mod salon;
 mod viz;
 mod smtc;
 mod social;
@@ -165,12 +167,16 @@ impl Runner {
         // mode test : la fenêtre cachée n'a jamais le focus ; sans effet sinon
         socle::testmode::prepare_input(&mut raw);
         let out = self.ctx.run_ui(raw, |ui| {
+            app.hab.debut(ui.ctx());
+            app.pal = *app.hab.palette();
             app.tick();
             app.handle_keys(ui.ctx());
             app.draw(ui);
         });
         gfx.egui.handle_platform_output(&gfx.window, out.platform_output);
-        let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        let mut shapes = out.shapes;
+        app.hab.contour_texte(&self.ctx, &mut shapes);
+        let prims = self.ctx.tessellate(shapes, out.pixels_per_point);
         if gfx.surface.resize(w, h).is_err() {
             return;
         }
@@ -179,16 +185,17 @@ impl Runner {
         // primitive, reconnue à la position de ses sommets) est entièrement invalidé à chaque image
         // de défilement et coûte alors 3 passes plein écran de plus ; sans lui, 3× plus rapide.
         // Ailleurs (lecture : fond, dégradés, peu de changements par image) le cache reste gagnant.
-        let direct = app.mode == Mode::Normal && app.view.feed_key().is_some();
+        let direct = app.mode == Mode::Normal && (app.view.feed_key().is_some() || matches!(app.view, app::View::Reco | app::View::Queue));
         if direct != gfx.direct {
             gfx.direct = direct;
             let r = std::mem::replace(&mut gfx.renderer, EguiSoftwareRender::new(ColorFieldOrder::Bgra));
             gfx.renderer = r.with_caching(!direct);
         }
-        // en direct, les panneaux opaques d'egui couvrent toute la fenêtre : rien à effacer avant
-        if !direct {
-            let bg = if app.mode == Mode::Normal { app.pal.bg } else { egui::Color32::BLACK };
-            buf.fill(((bg.r() as u32) << 16) | ((bg.g() as u32) << 8) | bg.b() as u32);
+        // fond d'image et verre (habillage du socle), ou couleur unie
+        if app.mode == Mode::Normal {
+            app.hab.composer(&self.ctx, &mut buf[..], w.get() as usize, h.get() as usize);
+        } else {
+            buf.fill(0);
         }
         {
             let px: &mut [[u8; 4]] = bytemuck::cast_slice_mut(&mut buf[..]);
@@ -463,6 +470,26 @@ impl Runner {
                     }
                 }
                 "dearrow" => app.s.dearrow = arg != "0",
+                "theme" => {
+                    let ctx = app.ctx.clone();
+                    app.hab.set_mode_theme(&ctx, if arg == "clair" { socle::theme::ModeTheme::Clair } else { socle::theme::ModeTheme::Sombre });
+                }
+                "reco" => app.go(app::View::Reco),
+                "queue" => app.go(app::View::Queue),
+                // n-ième vidéo de l'accueil : mise en avant (focus), file d'attente (enq), masquée (dismiss)
+                "focus" | "enq" | "enqnext" | "dismiss" | "dismissch" => {
+                    let n: usize = arg.parse().unwrap_or(0);
+                    let items = app.ranked_feed("FEwhat_to_watch", true);
+                    if let Some(it) = items.get(n).cloned() {
+                        match cmd {
+                            "focus" => app.focus = Some(it),
+                            "enq" => app.enqueue(&it, false),
+                            "enqnext" => app.enqueue(&it, true),
+                            "dismiss" => app.dismiss(&it),
+                            _ => app.dismiss_channel(&it),
+                        }
+                    }
+                }
                 "list" => app.go(app::View::Playlist(arg.to_string(), arg.to_string())),
                 "reconnect" => app.reconnect = true,
                 "sugglog" => store::log(&format!("suggestions : {:?}", app.search_state.suggestions.iter().map(|s| s.text.clone()).collect::<Vec<_>>())),
@@ -569,6 +596,7 @@ impl Runner {
             }
             app.store_tabs();
             app.close_watch();
+            app.reco.save();
             app.s.save();
             crate::store::clean_test();
         }

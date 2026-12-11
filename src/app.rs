@@ -13,6 +13,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Ce qui, quand il change, oblige à refaire un classement.
+#[derive(PartialEq, Clone, Copy)]
+pub struct RankSig(pub u64, pub usize, pub bool, pub bool, pub usize, pub usize);
+
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum View {
     Home,
@@ -26,6 +30,10 @@ pub enum View {
     Channel(String, String),
     Watch,
     Settings,
+    /// grille de recommandations (reclassées sur le PC)
+    Reco,
+    /// file d'attente
+    Queue,
 }
 
 impl View {
@@ -91,6 +99,8 @@ pub enum Msg {
     Feed(String, Result<Page, String>, bool),
     Extracted(String, Result<Value, String>),
     Related(String, Vec<Item>),
+    /// propositions liées aux vidéos regardées récemment (page Recommandations)
+    Pool(Vec<Item>),
     Social(String, crate::social::Social),
     Brand(String, crate::dearrow::Brand),
     Channels(Vec<crate::api::Channel>),
@@ -228,6 +238,7 @@ pub struct App {
     pub ctx: egui::Context,
     pub hwnd: isize,
     pub pal: socle::theme::Palette,
+    pub hab: socle::theme::Habillage,
     pub s: Settings,
     pub api: Arc<Api>,
     pub worker: Arc<Worker>,
@@ -280,6 +291,19 @@ pub struct App {
     hk_rx: Option<Receiver<Vec<String>>>,
     pub queue: Vec<Item>,
     pub qpos: usize,
+    pub search_open: bool,
+    pub kw_input: String,
+    pub ch_input: String,
+    /// ce que Tube a appris et les filtres (profil.json, local)
+    pub reco: crate::reco::Profile,
+    pub reco_pool: Vec<Item>,
+    pub reco_pool_at: Option<Instant>,
+    pub rank_cache: HashMap<String, (RankSig, Arc<Vec<Item>>)>,
+    /// pourquoi une vidéo est proposée (survol)
+    pub why: HashMap<String, String>,
+    /// la vidéo mise en avant en haut de l'accueil (la dernière survolée)
+    pub focus: Option<Item>,
+    pub amb: crate::salon::Ambient,
     pub stats: bool,
     pub help: bool,
     pub ytdlp_version: Option<String>,
@@ -541,8 +565,8 @@ impl App {
     pub fn new(ctx: &egui::Context, s: Settings, hwnd: isize, wake_hk: impl Fn(crate::hotkeys::Hk) + Send + Sync + 'static) -> App {
         // gras (titres des cartes) et emoji (fréquents dans les titres YouTube : sans eux, des carrés vides)
         socle::theme::install_fonts_with(ctx, socle::theme::FontOptions { bold: true, emoji: true, symbols: true });
-        let pal = crate::chrome::palette(s.dark);
-        socle::theme::apply(ctx, &pal);
+        let hab = socle::theme::Habillage::new(ctx, socle::theme::identite::TUBE, s.apparence.clone(), s.dark);
+        let pal = *hab.palette();
         // dossiers d'import laissés par un arrêt brutal (copies brutes des cookies du navigateur)
         std::thread::spawn(|| {
             for e in std::fs::read_dir(crate::store::dir()).into_iter().flatten().flatten() {
@@ -565,6 +589,7 @@ impl App {
             ctx: ctx.clone(),
             hwnd,
             pal,
+            hab,
             s,
             api,
             worker,
@@ -603,6 +628,16 @@ impl App {
             hk_rx,
             queue: Vec::new(),
             qpos: 0,
+            search_open: false,
+            kw_input: String::new(),
+            ch_input: String::new(),
+            reco: crate::reco::Profile::load(),
+            reco_pool: Vec::new(),
+            reco_pool_at: None,
+            rank_cache: HashMap::new(),
+            why: HashMap::new(),
+            focus: None,
+            amb: Default::default(),
             stats: false,
             help: false,
             ytdlp_version: None,
@@ -722,23 +757,6 @@ impl App {
         }
         let feeds = ["FEwhat_to_watch", "FEsubscriptions"].iter().filter_map(|k| self.feeds.get(*k).filter(|f| f.chip == 0 && !f.items.is_empty()).map(|f| (k.to_string(), f.items.iter().take(40).cloned().collect()))).collect();
         crate::store::save_home(crate::store::HomeCache { feeds, channels: self.channels.clone() });
-    }
-
-    /// Clic sur une catégorie de l'accueil.
-    pub fn pick_chip(&mut self, key: &str, i: usize) {
-        let Some(f) = self.feeds.get_mut(key).filter(|f| !f.loading) else { return };
-        let Some(chip) = f.chips.get(i).cloned() else { return };
-        f.chip = i;
-        f.items.clear();
-        f.cont = None;
-        f.loading = true;
-        let (api, tx, ctx, key) = (self.api.clone(), self.tx.clone(), self.ctx.clone(), key.to_string());
-        std::thread::spawn(move || {
-            let r = if chip.token.is_empty() { api.browse(&key) } else { api.browse_more(&chip.token) };
-            let _ = tx.send(Msg::Feed(key, r, false));
-            ctx.request_repaint();
-        });
-        self.scroll_to_top = true;
     }
 
     fn after_setup(&mut self) {
@@ -1071,6 +1089,8 @@ impl App {
             View::Playlist(_, t) => t.clone(),
             View::Channel(_, n) => n.clone(),
             View::Settings => tr!("Réglages").into(),
+            View::Reco => tr!("Recommandations").into(),
+            View::Queue => tr!("File d'attente").into(),
             View::Watch => {
                 let v = self.tabs[i].video.as_ref();
                 let live = self.watch.as_ref().filter(|w| v.is_some_and(|v| v.id == w.item.id)).map(|w| w.item.title.clone());
@@ -1080,28 +1100,34 @@ impl App {
     }
 
     // ---------- File d'attente / « À regarder plus tard » ----------
-    /// Ajoute à la file : juste après la vidéo en cours (`next`) ou à la fin.
+    /// Ajoute à la file d'attente de l'utilisateur : en premier (`next`, lue juste après la vidéo
+    /// en cours) ou à la fin. Rien ne démarre : on peut en empiler plusieurs.
     pub fn enqueue(&mut self, it: &Item, next: bool) {
-        if self.queue.is_empty() {
-            if let Some(w) = &self.watch {
-                self.queue = vec![w.item.clone()];
-                self.qpos = 0;
-            }
-        }
-        if self.queue.is_empty() {
-            self.open(it, None);
+        if it.kind != Kind::Video {
             return;
         }
-        self.queue.retain(|x| x.id != it.id);
-        self.qpos = self.qpos.min(self.queue.len() - 1);
+        self.s.file.retain(|x| x.id != it.id);
         if next {
-            self.queue.insert(self.qpos + 1, it.clone());
+            self.s.file.insert(0, it.clone());
         } else {
-            self.queue.push(it.clone());
+            self.s.file.push(it.clone());
         }
-        let id = it.id.clone();
-        self.extract_prio(&id, 1);
-        self.toast(if next { tr!("Lue juste après la vidéo en cours") } else { tr!("Ajoutée à la file d'attente") });
+        self.s.file.truncate(200);
+        if next || self.s.file.len() == 1 {
+            let id = it.id.clone();
+            self.extract_prio(&id, 1);
+        }
+        let n = self.s.file.len();
+        self.toast(if next { tr!("Lue juste après la vidéo en cours · file : {n}", n = n) } else { tr!("Ajoutée à la file d'attente · {n}", n = n) });
+    }
+
+    /// Joue la file depuis le début (ou depuis l'élément `i`, qui en sort).
+    pub fn play_file(&mut self, i: usize) {
+        if i >= self.s.file.len() {
+            return;
+        }
+        let it = self.s.file.remove(i);
+        self.open(&it, None);
     }
 
     /// Argument de ligne de commande ou d'une 2ᵉ instance : lien YouTube → lecture, sinon
@@ -1225,6 +1251,14 @@ impl App {
     pub fn refresh(&mut self) {
         self.scroll_to_top = true;
         let v = self.view.clone();
+        // accueil en rayons et recommandations : l'accueil de YouTube (et les suggestions liées) sont redemandés
+        let v = if matches!(v, View::Reco) {
+            self.reco_pool_at = None;
+            self.reco_pool.clear();
+            View::Home
+        } else {
+            v
+        };
         if let Some(k) = v.feed_key() {
             if let Some(f) = self.feeds.get_mut(&k) {
                 f.cont = None;
@@ -1319,6 +1353,8 @@ impl App {
         if self.play_tab < self.tabs.len() {
             self.tabs[self.play_tab].video = Some(item.clone());
         }
+        // une vidéo de la file qu'on lance en sort
+        self.s.file.retain(|x| x.id != item.id);
         if let Some((q, i)) = queue {
             self.queue = q;
             self.qpos = i;
@@ -1816,6 +1852,9 @@ impl App {
                 crate::store::log(&format!("fin {} : {} · {}x{} · {} images, {} perdues · t={:.0}/{:.0}", w.item.id, self.quality_label_of(&w), p.size.0, p.size.1, r, d, p.time(), p.duration));
                 let t = p.time();
                 self.remember(&w.item.id, t, p.duration);
+                if p.duration > 0.0 && p.duration.is_finite() {
+                    self.reco.learn(&w.item, (t / p.duration).clamp(0.0, 1.0) as f32, p.duration);
+                }
             }
             self.final_ping(&mut w);
         }
@@ -1968,6 +2007,18 @@ impl App {
     }
 
     pub fn next_in_queue(&mut self) -> bool {
+        if !self.s.file.is_empty() {
+            let it = self.s.file.remove(0);
+            self.auto_next = true;
+            // la liste en cours (playlist…) reprend après les vidéos de la file
+            let (q, pos) = (std::mem::take(&mut self.queue), self.qpos);
+            self.open(&it, None);
+            if self.queue.is_empty() {
+                self.queue = q;
+                self.qpos = pos;
+            }
+            return true;
+        }
         if self.qpos + 1 < self.queue.len() {
             self.qpos += 1;
             let it = self.queue[self.qpos].clone();
@@ -2236,7 +2287,7 @@ impl App {
             if w.next_prepared.is_some() || !p.wants_play() || p.duration <= 0.0 || p.duration - p.time() > 30.0 {
                 return None;
             }
-            let it = self.queue.get(self.qpos + 1).cloned().or_else(|| self.s.autoplay_next.then(|| w.related.first().cloned()).flatten())?;
+            let it = self.s.file.first().cloned().or_else(|| self.queue.get(self.qpos + 1).cloned()).or_else(|| self.s.autoplay_next.then(|| w.related.first().cloned()).flatten())?;
             Some(it.id)
         });
         if let Some(id) = next_vid {
@@ -2325,6 +2376,7 @@ impl App {
             self.last_disk_save = Instant::now();
             self.store_tabs();
             self.s.save_bg();
+            self.reco.save();
         }
         if let Some(e) = crate::store::take_save_error() {
             self.toast(tr!("Réglages non enregistrés : {e}", e = e));
@@ -2441,10 +2493,13 @@ impl App {
                     }
                 }
             }
+            Msg::Pool(items) => self.pool_arrived(items),
             Msg::Related(id, items) => {
-                let hide = self.s.hide_shorts;
-                if let Some(w) = self.watch.as_mut().filter(|w| w.item.id == id) {
-                    w.related = items.into_iter().filter(|i| !(hide && i.short)).collect();
+                if self.watch.as_ref().is_some_and(|w| w.item.id == id) {
+                    // filtrées et reclassées sur ce PC (ce que l'utilisateur regarde, ce qu'il masque)
+                    let ranked = self.rank_items(&items, true);
+                    let Some(w) = self.watch.as_mut() else { return };
+                    w.related = ranked;
                     // la première suggestion : le prochain clic le plus probable. (Pas davantage :
                     // trop d'extractions d'affilée et YouTube se met à refuser les vidéos.)
                     self.prefetch_q = w.related.iter().filter(|i| i.kind == Kind::Video && !i.live).take(1).map(|i| i.id.clone()).collect();
@@ -2662,11 +2717,6 @@ impl App {
         }
     }
 
-    pub fn set_dark(&mut self, d: bool) {
-        self.s.dark = d;
-        self.pal = crate::chrome::palette(d);
-        socle::theme::apply(&self.ctx, &self.pal);
-    }
 
     pub fn quality_label(&self) -> String {
         self.watch.as_ref().map(|w| self.quality_label_of(w)).unwrap_or_default()
