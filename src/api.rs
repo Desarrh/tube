@@ -382,6 +382,9 @@ impl Api {
     }
 
     pub fn post(&self, endpoint: &str, mut body: Value) -> Result<Value, String> {
+        if crate::demo::on() {
+            return Err("demo".into());
+        }
         body["context"] = json!({"client": {"clientName": "WEB", "clientVersion": CLIENT_VERSION, "hl": socle::i18n::current(), "gl": if socle::i18n::current() == "fr" { "FR" } else { "US" }, "timeZone": "Europe/Paris"}});
         let fake = std::env::var("TUBE_API").ok().filter(|u| crate::store::test_mode() && u.starts_with("http://127.0.0.1:"));
         if crate::store::test_mode() && fake.is_none() && writes(endpoint) {
@@ -399,6 +402,9 @@ impl Api {
     }
 
     pub fn browse(&self, browse_id: &str) -> Result<Page, String> {
+        if crate::demo::on() {
+            return Ok(crate::demo::page(browse_id));
+        }
         // les Mix n'ont pas de page : leur liste vient du panneau de lecture
         if let Some(mix) = browse_id.strip_prefix("VL").filter(|id| id.starts_with("RD")) {
             return self.post("next", json!({"playlistId": mix})).map(|v| parse(find(&v, "playlist").unwrap_or(&Value::Null)));
@@ -415,6 +421,9 @@ impl Api {
     }
     /// Chaînes suivies par le compte.
     pub fn guide(&self) -> Result<Vec<Channel>, String> {
+        if crate::demo::on() {
+            return Ok(crate::demo::channels());
+        }
         let v = self.post("guide", json!({}))?;
         let mut out = Vec::new();
         guide_channels(&v, &mut out);
@@ -422,6 +431,9 @@ impl Api {
     }
     /// Onglet « Vidéos » d'une chaîne.
     pub fn channel(&self, id: &str) -> Result<Page, String> {
+        if crate::demo::on() {
+            return Ok(crate::demo::page(&format!("chan:{id}")));
+        }
         self.post("browse", json!({"browseId": id, "params": "EgZ2aWRlb3PyBgQKAjoA"})).map(|v| parse(&v))
     }
     /// « Pas intéressé » / « Ne pas recommander la chaîne » (jeton du menu de la carte).
@@ -435,6 +447,9 @@ impl Api {
         if v["status"].as_str() == Some("STATUS_SUCCEEDED") { Ok(()) } else { Err(socle::tr!("réponse inattendue : {s}", s = v["status"])) }
     }
     pub fn search(&self, q: &str) -> Result<Page, String> {
+        if crate::demo::on() {
+            return Ok(crate::demo::page(&format!("search:{q}")));
+        }
         self.post("search", json!({"query": q})).map(|v| parse(&v))
     }
     pub fn search_more(&self, token: &str) -> Result<Page, String> {
@@ -443,6 +458,11 @@ impl Api {
     /// Suggestions affichées à côté de la vidéo.
     /// La même réponse porte l'état du compte (j'aime, abonnement, jeton des commentaires).
     pub fn related(&self, video_id: &str) -> Result<(Page, crate::social::Social), String> {
+        if crate::demo::on() {
+            let mut p = crate::demo::page("FEsubscriptions");
+            p.items.retain(|i| i.id != video_id);
+            return Ok((p, Default::default()));
+        }
         let v = self.post("next", json!({"videoId": video_id}))?;
         let sec = find(&v, "secondaryResults").cloned().unwrap_or(Value::Null);
         let mut p = parse(&sec);
@@ -460,7 +480,7 @@ impl Api {
 
     pub fn ping(&self, base: &str, params: &[(&str, String)]) {
         // adresse venue de la réponse de YouTube : les cookies ne partent que vers www.youtube.com
-        if !base.starts_with(&format!("{ORIGIN}/")) {
+        if !base.starts_with(&format!("{ORIGIN}/")) || crate::demo::on() {
             return;
         }
         let mut url = base.to_string();
@@ -482,6 +502,9 @@ impl Api {
     }
 
     pub fn get_bytes(&self, url: &str) -> Result<Vec<u8>, String> {
+        if crate::demo::on() {
+            return crate::demo::image(url).ok_or_else(|| "demo".into());
+        }
         let mut r = self.agent.get(url).call().map_err(|e| e.to_string())?;
         if r.status().as_u16() >= 400 {
             return Err(format!("HTTP {}", r.status()));
@@ -490,6 +513,9 @@ impl Api {
     }
 
     pub fn get_json(&self, url: &str) -> Result<Value, String> {
+        if crate::demo::on() {
+            return Err("demo".into());
+        }
         let mut r = self.agent.get(url).call().map_err(|e| e.to_string())?;
         if r.status().as_u16() == 404 {
             return Ok(Value::Array(vec![]));

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 /// au navigateur, et données à part (%TEMP%\tube-test) : ses réglages et son journal restent intacts.
 pub fn test_mode() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| ["TUBE_TEST", "TUBE_SCRIPT", "TUBE_QUIT_AFTER"].iter().any(|k| std::env::var_os(k).is_some()) || socle::testmode::enabled())
+    *T.get_or_init(|| ["TUBE_TEST", "TUBE_SCRIPT", "TUBE_QUIT_AFTER", "TUBE_DEMO"].iter().any(|k| std::env::var_os(k).is_some()) || socle::testmode::enabled())
 }
 
 /// `%LOCALAPPDATA%\Tube` : cookies, outils (venv, deno), journal — données lourdes ou locales.
@@ -25,6 +25,10 @@ pub fn dir() -> PathBuf {
         static COPY: std::sync::Once = std::sync::Once::new();
         COPY.call_once(|| {
             let _ = std::fs::create_dir_all(&d);
+            // démo : aucun cookie lu ni copié
+            if crate::demo::on() {
+                return;
+            }
             if let Ok(t) = std::fs::read_to_string(real_dir().join("cookies.txt")) {
                 let youtube = |l: &&str| l.trim_start_matches("#HttpOnly_").split('\t').next().is_some_and(|d| d.ends_with("youtube.com"));
                 let keep: String = t.lines().filter(youtube).map(|l| format!("{l}\n")).collect();

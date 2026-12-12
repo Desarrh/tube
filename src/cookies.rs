@@ -158,6 +158,10 @@ impl Jar {
 
 /// Profils Opera GX / Opera / Chrome / Edge détectés (dossier contenant « Local State »).
 pub fn browser_profiles() -> Vec<(String, PathBuf)> {
+    // démo : aucun navigateur, aucun import de cookies
+    if crate::demo::on() {
+        return Vec::new();
+    }
     let mut v = Vec::new();
     let roam = dirs::data_dir().unwrap_or_default();
     let local = dirs::data_local_dir().unwrap_or_default();

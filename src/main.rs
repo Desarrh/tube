@@ -6,6 +6,7 @@ mod app;
 mod chrome;
 mod cookies;
 mod dearrow;
+mod demo;
 mod hotkeys;
 mod live;
 mod opera;

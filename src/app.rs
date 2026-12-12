@@ -575,7 +575,7 @@ impl App {
                 }
             }
         });
-        let jar = Arc::new(Mutex::new(Jar::load(&crate::store::cookies_path())));
+        let jar = Arc::new(Mutex::new(if crate::demo::on() { Jar::default() } else { Jar::load(&crate::store::cookies_path()) }));
         let logged = jar.lock().unwrap().logged_in();
         let api = Arc::new(Api::new(jar));
         let c2 = ctx.clone();
@@ -606,8 +606,8 @@ impl App {
             extracting: HashSet::new(),
             extracting_prio: HashMap::new(),
             hover: None,
-            setup: if crate::worker::ready() { Setup::Done } else { Setup::Running(tr!("Préparation…").into()) },
-            login: if logged { Login::Ok } else { Login::Need },
+            setup: if crate::demo::on() || crate::worker::ready() { Setup::Done } else { Setup::Running(tr!("Préparation…").into()) },
+            login: if logged || crate::demo::on() { Login::Ok } else { Login::Need },
             login_msg: None,
             reimported: None,
             quiet_import: false,
@@ -697,11 +697,11 @@ impl App {
                 let _ = tx.send(Msg::SetupDone(r));
                 ctx.request_repaint();
             });
-        } else {
+        } else if !crate::demo::on() {
             app.after_setup();
         }
         // (jamais en test : l'import relance le service réseau du navigateur de l'utilisateur)
-        let newer = crate::cookies::browser_profiles().into_iter().next().is_some_and(|(_, p)| crate::cookies::browser_newer(&p, &crate::store::cookies_path()));
+        let newer = !crate::demo::on() && crate::cookies::browser_profiles().into_iter().next().is_some_and(|(_, p)| crate::cookies::browser_newer(&p, &crate::store::cookies_path()));
         if app.login == Login::Ok && app.setup == Setup::Done && (newer || cookies_age() > 30 * 60) && !crate::store::test_mode() {
             // le navigateur fait tourner les jetons de session : on repart de sa copie fraîche
             // copie silencieuse (aucun arrêt) ; si le fichier est verrouillé : bandeau « Reconnecter »

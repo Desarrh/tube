@@ -38,6 +38,9 @@ pub fn ready() -> bool {
 
 /// Installation (bloquant, à lancer dans un fil). `step` reçoit l'étape en cours.
 pub fn setup(step: &dyn Fn(&str)) -> Result<(), String> {
+    if crate::demo::on() {
+        return Err("demo".into());
+    }
     let bin = crate::store::bin_dir();
     std::fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
     if !deno().exists() {
@@ -67,6 +70,9 @@ pub fn setup(step: &dyn Fn(&str)) -> Result<(), String> {
 
 /// Mise à jour de yt-dlp (pip -U). Renvoie la nouvelle version si elle a changé.
 pub fn update() -> Result<Option<String>, String> {
+    if crate::demo::on() {
+        return Err("demo".into());
+    }
     let ver = || run(Command::new(py()).args(["-c", "import yt_dlp;print(yt_dlp.version.__version__)"])).map(|s| s.trim().to_string());
     let before = ver()?;
     run(Command::new(py()).args(["-m", "pip", "install", "-q", "-U", "--disable-pip-version-check", "yt-dlp[default]"]))?;
@@ -95,6 +101,9 @@ impl Worker {
     }
 
     fn spawn(&self) -> Result<Proc, String> {
+        if crate::demo::on() {
+            return Err("Demo mode: video playback is off".into());
+        }
         let script = crate::store::dir().join("worker.py");
         std::fs::write(&script, include_str!("worker.py")).map_err(|e| e.to_string())?;
         let path = format!("{};{}", crate::store::bin_dir().display(), std::env::var("PATH").unwrap_or_default());

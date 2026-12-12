@@ -1,6 +1,6 @@
 [package]
 name = "tube"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 description = "Client YouTube natif et léger pour Windows"
 license = "GPL-3.0-or-later"
