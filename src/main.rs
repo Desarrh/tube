@@ -174,9 +174,7 @@ impl Runner {
             app.draw(ui);
         });
         gfx.egui.handle_platform_output(&gfx.window, out.platform_output);
-        let mut shapes = out.shapes;
-        app.hab.contour_texte(&self.ctx, &mut shapes);
-        let prims = self.ctx.tessellate(shapes, out.pixels_per_point);
+        let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
         if gfx.surface.resize(w, h).is_err() {
             return;
         }
