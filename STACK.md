@@ -56,7 +56,7 @@
 | bytemuck | 1 | Conversion des tampons de pixels |
 | dirs | 7.0.0 | `%LOCALAPPDATA%`, dossier Images |
 | winresource (build) | 0.1.34 | Icône et informations de version de l'exe |
-| **socle** | git tag **v0.3.2** (`ui`, `habillage`, `settings`, `crash`, `instance`, `testmode`) | `theme`, `icons`, `ui` (palette Ctrl+K, champ d'autocomplétion), `autocomplete`, `keys` (touches physiques, AZERTY), `paths`, `settings` (écriture atomique), `crash`, `instance`, `testmode`. Développement local : `.cargo/config.toml` (non versionné) pointe vers `../socle` |
+| **socle** | git tag **v0.4.0** (`ui`, `habillage`, `settings`, `crash`, `instance`, `testmode`) | `theme`, `icons`, `ui` (palette Ctrl+K, champ d'autocomplétion), `autocomplete`, `keys` (touches physiques, AZERTY), `paths`, `settings` (écriture atomique), `crash`, `instance`, `testmode`. Développement local : `.cargo/config.toml` (non versionné) pointe vers `../socle` |
 
 **Rendu.** L'interface est rendue par le **CPU** :
 
@@ -173,7 +173,7 @@ Les messages vers l'UI passent par un canal `mpsc` (`Msg`), suivi d'un `request_
 - mode cinéma : la vidéo garde sa place exacte ; ses ~10 colonnes de pixels de bord (96 bandes par côté) sont relues à chaque rafraîchissement (~40 fois par seconde, sans lissage dans le temps) et prolongées jusqu'au bord de l'écran, de plus en plus floues.
 
 **Logo.**
-- Icône (`assets/icon.ico`, `icon.png` 1024, `icon32.png` fenêtre, `icon64.png` barre des tâches) : carte en verre sur un paysage à la couleur de Tube, chaque taille dessinée à part (générateur commun `C:\Dev\maquettes\icones\final.py`).
+- Icône (`assets/icon.ico`, `icon.png` 1024, `icon32.png` fenêtre, `icon64.png` barre des tâches) : symbole en relief sur un paysage à la couleur de Tube, chaque taille dessinée à part (sources `C:\Dev\maquettes\icones\final-D2\tube\`).
 - Décliné de 16 à 256 px (en 16 px : triangle seul).
 
 ## 5. Conventions

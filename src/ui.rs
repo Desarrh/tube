@@ -11,6 +11,11 @@ use std::time::{Duration, Instant};
 
 use crate::chrome::{RED, bold};
 const SB: Color32 = Color32::from_rgb(0x00, 0xD4, 0x00);
+/// Vert SponsorBlock en texte : le vert de marque s'il se lit sur le fond, sinon le vert du thème
+/// (fond clair, thème Personnalisé).
+fn sb_texte(fond: Color32, vert_theme: Color32) -> Color32 {
+    if socle::theme::couleur::contraste(SB, fond) >= 3.0 { SB } else { vert_theme }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Menu {
@@ -1165,7 +1170,7 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(facts.join("  •  ")).font(bold(13.5)));
                         if !wt.sponsors.is_empty() {
-                            ui.label(RichText::new(tr!("· SponsorBlock : {n} segment|· SponsorBlock : {n} segments", n = wt.sponsors.len())).color(SB));
+                            ui.label(RichText::new(tr!("· SponsorBlock : {n} segment|· SponsorBlock : {n} segments", n = wt.sponsors.len())).color(sb_texte(p.soft, p.add)));
                         }
                     });
                     if !chapters.is_empty() {
@@ -2501,4 +2506,17 @@ pub fn video_id_from(s: &str) -> Option<String> {
     };
     let id: String = id.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
     (id.len() == 11).then_some(id)
+}
+
+#[cfg(test)]
+mod tests_sb {
+    use super::*;
+
+    #[test]
+    fn vert_sponsorblock_lisible() {
+        let (fonce, clair) = (Color32::from_rgb(0x18, 0x18, 0x18), Color32::from_rgb(0xF5, 0xF5, 0xF5));
+        let vert = Color32::from_rgb(0x2F, 0x73, 0x46);
+        assert_eq!(sb_texte(fonce, vert), SB);
+        assert_eq!(sb_texte(clair, vert), vert);
+    }
 }

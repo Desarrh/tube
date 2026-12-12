@@ -2294,8 +2294,8 @@ dependencies = [
 
 [[package]]
 name = "socle"
-version = "0.3.2"
-source = "git+https://github.com/Desarrh/socle?tag=v0.3.2#7ff0ca70323bb98fe04c8045e985d754c7d03069"
+version = "0.4.0"
+source = "git+https://github.com/Desarrh/socle?tag=v0.4.0#b9e18f7f765b36e361c759717b285de072cd0fb7"
 dependencies = [
  "egui",
  "image",
@@ -2582,7 +2582,7 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "tube"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytemuck",
  "dirs",
